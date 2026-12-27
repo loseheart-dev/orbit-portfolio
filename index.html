@@ -7,7 +7,6 @@
     <meta name="description" content="loseheart 的游戏、网站、应用与创意编程作品。" />
     <title>loseheart</title>
     <link rel="icon" href="/orbit.svg" />
-    <link rel="preload" href="/models/jianyue-hall.glb" as="fetch" crossorigin />
     <link rel="stylesheet" href="/ui/gallery.css" />
   </head>
   <body class="intro loading">
@@ -137,7 +136,22 @@
         </button>
       </div>
     </footer>
-    <div id="splash"><img src="/orbit.svg" width="64" height="64" alt="" /><span>LU SHIHAO</span></div>
+    <div id="splash">
+      <img src="/orbit.svg" width="64" height="64" alt="" /><span>LU SHIHAO</span>
+      <a id="retry" hidden>重新加载</a>
+    </div>
+    <script>
+      // An older cached HTML page can point to a retired entry bundle.
+      // Keep recovery independent of that bundle and preserve the current work.
+      setTimeout(() => {
+        if (!document.body.classList.contains('loading')) return
+        const url = new URL(location.href)
+        url.searchParams.set('reload', Date.now())
+        const retry = document.getElementById('retry')
+        retry.href = url.href
+        retry.hidden = false
+      }, 8000)
+    </script>
     <button id="enter" type="button">
       进入展厅 <svg viewBox="0 0 24 24"><path d="M12 3v18m-7-7 7 7 7-7" /></svg>
     </button>

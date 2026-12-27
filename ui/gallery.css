@@ -193,6 +193,14 @@ body:not(.intro) #enter,
   transition: none;
   pointer-events: auto;
 }
+#retry {
+  position: absolute;
+  top: calc(50% + 48px);
+  padding: 12px;
+  color: var(--paper);
+  letter-spacing: .06em;
+  text-underline-offset: 5px;
+}
 .loading #splash img {
   animation: pulse 1.6s infinite alternate;
 }
@@ -768,8 +776,14 @@ body.switching #close {
     animation: none !important;
   }
 }
+body:not(.detail) #room.fallback ~ footer,
+#room.fallback canvas {
+  display: none;
+}
 #room.fallback {
-  padding: 105px var(--gutter) 210px;
+  cursor: auto;
+  top: max(calc(3.45svh + 64px), calc(env(safe-area-inset-top) + 64px), 80px);
+  padding: 8px var(--gutter) max(24px, env(safe-area-inset-bottom));
   overflow: auto;
   display: grid;
   grid-auto-rows: max-content;
@@ -777,6 +791,14 @@ body.switching #close {
   gap: 10px;
   align-content: start;
   touch-action: pan-y;
+}
+body:not(.detail) #room.fallback + #shade {
+  background: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #room.fallback[aria-busy="true"] ~ header #home svg {
+    animation: pulse 1.6s infinite alternate;
+  }
 }
 .fallback button {
   display: block;

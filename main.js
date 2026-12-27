@@ -1,6 +1,5 @@
 import { works, wallPath } from './gallery.js'
 import { feature } from './ui/feature.js'
-import { buildRoom } from './scene/room.js'
 import { portraitControls } from './ui/muse.js'
 
 const $ = (selector) => document.querySelector(selector)
@@ -197,6 +196,7 @@ tour.onclick = () => {
 }
 function thumbnail(work) {
   const img = new Image()
+  img.loading = 'lazy'
   img.src = wallPath(work.plates[0])
   img.alt = ''
   return img
@@ -477,7 +477,7 @@ function renderList() {
   room = null
   arrive()
   $('#home').disabled = true
-  host.replaceChildren()
+  if (host.classList.contains('fallback')) return
   host.classList.add('fallback')
   host.setAttribute('aria-label', '作品列表')
   muse.fallback(host)
@@ -490,26 +490,8 @@ function renderList() {
     host.append(button)
   }
 }
-async function init() {
-  try {
-    room = buildRoom(host, reduced)
-    await room.ready
-    if (room) {
-      host.querySelector('canvas').addEventListener(
-        'webglcontextlost',
-        () => {
-          room?.pauseReels(true)
-          renderList()
-        },
-        { once: true }
-      )
-      if (linkedWork() || portraitAddress()) arrive()
-      room.render({ t: 0, dt: 0.016, angle: 0, progress })
-    }
-  } catch (error) {
-    console.warn('3D 展厅不可用，使用平面索引。', error.message)
-    renderList()
-  }
+function start() {
+  if (!body.classList.contains('loading')) return
   lastTime = lastAction = performance.now()
   driftAfter = lastTime + 2600
   body.classList.remove('loading')
@@ -517,5 +499,56 @@ async function init() {
   if (linkedWork() || portraitAddress()) followAddress()
   else syncMedia()
   requestAnimationFrame(tick)
+}
+
+// Keep the normal entrance on a fast connection. If the scene takes longer,
+// let the same navigation and detail views operate on the poster grid.
+async function init() {
+  const showPosters = () => {
+    renderList()
+    start()
+  }
+  host.setAttribute('aria-busy', 'true')
+  const timer = setTimeout(showPosters, linkedWork() || portraitAddress() ? 0 : 1200)
+  try {
+    const { buildRoom } = await import('./scene/room.js')
+    const scene = buildRoom(host, reduced)
+    const canvas = host.querySelector('canvas')
+    let lost = false
+    canvas.addEventListener('webglcontextlost', () => {
+      lost = true
+      scene.pauseReels(true)
+      canvas.remove()
+      showPosters()
+    }, { once: true })
+    await scene.ready
+    if (lost) return
+    const upgrading = host.classList.contains('fallback')
+    if (linkedWork() || portraitAddress()) arrive()
+    else if (upgrading && !reduced && !menu.open && !host.scrollTop && !host.contains(document.activeElement)) {
+      progress = 0
+      lastAction = performance.now()
+      body.classList.add('intro')
+    }
+    scene.render({ t: time, dt: 0.016, angle, progress, selected: detail.active, muse: muse.view })
+    muse.restore3D()
+    if (upgrading) {
+      host.replaceChildren(canvas)
+      if (!reduced) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 })
+    }
+    host.classList.remove('fallback')
+    host.setAttribute('aria-label', '环形作品墙')
+    room = scene
+    if (muse.view.open) room.inspect().then(() => { dirty = true })
+    if (body.classList.contains('loading')) start()
+    else syncMedia()
+  } catch (error) {
+    console.warn('3D 展厅不可用，使用平面索引。', error.message)
+    host.querySelector('canvas')?.remove()
+    showPosters()
+  } finally {
+    host.removeAttribute('aria-busy')
+    clearTimeout(timer)
+  }
 }
 init()

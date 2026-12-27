@@ -61,6 +61,15 @@ export function portraitControls(redraw, exit) {
       zoom(view.zoom)
     }
   }
+  function restore3D() {
+    if (!still) return
+    still.remove()
+    still = photo = null
+    avatar.textContent = '查看见月'
+    document.querySelector('#study').before(avatar)
+    spin.hidden = false
+    home.disabled = false
+  }
   function open(side = 'face') {
     // The gallery starts behind her. Enter along the nearest quarter-turn
     // for either profile, including when switching links mid-orbit.
@@ -153,5 +162,5 @@ export function portraitControls(redraw, exit) {
   near.onclick = () => zoom(1.04)
   far.onclick = () => zoom(0)
   spin.onclick = () => play(!rotate)
-  return { view, open, hide, down, move, up, wheel, key, tick, fallback }
+  return { view, open, hide, down, move, up, wheel, key, tick, fallback, restore3D }
 }

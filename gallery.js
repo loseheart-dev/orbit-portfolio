@@ -164,9 +164,4 @@ export const works = [
   url: work.repoOnly ? profile + '/' + work.repo : work.film ? import.meta.env.BASE_URL + 'films/' + work.film + '.mp4' : work.url,
 }))
 export const slidePath = (key) => import.meta.env.BASE_URL + 'media/' + key + '.webp'
-// The first frame needs every texture. Ship them together, keeping individual URLs in dev.
-const textures = import.meta.env.PROD
-  ? import.meta.glob('./public/wall/*.webp', { eager: true, query: '?inline', import: 'default' })
-  : {}
-export const wallPath = (key) =>
-  textures['./public/wall/' + key + '.webp'] ?? import.meta.env.BASE_URL + 'wall/' + key + '.webp'
+export const wallPath = (key) => import.meta.env.BASE_URL + 'wall/' + key + '.webp'
