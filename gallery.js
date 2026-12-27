@@ -64,7 +64,7 @@ export const works = [
     type: '竖屏射击',
     description: '选金门集结百人小队，引爆油桶，躲开装甲巨人的重拳。',
     color: '#ffad62',
-    url: '/bridge.html#detail',
+    url: import.meta.env.BASE_URL + 'bridge.html#detail',
     action: '开始试玩',
     plates: ['bridge-run'],
   },
@@ -126,7 +126,7 @@ export const works = [
     type: '网页复刻',
     description: '滚动换杯，挑选配料。原设计来自 Scrolltide。',
     color: '#ee7599',
-    url: '/churn.html',
+    url: import.meta.env.BASE_URL + 'churn.html',
     action: '体验复刻版',
     plates: ['churn-stir', 'churn-menu', 'churn'],
     loop: 'churn',
@@ -151,7 +151,7 @@ export const works = [
     type: '三维探索',
     description: '走过天使守望的庭院，唤醒三座灯龛，再敲响圣堂的钟。',
     color: '#ffbc71',
-    url: '/vespers.html',
+    url: import.meta.env.BASE_URL + 'vespers.html',
     action: '进入庭院',
     plates: ['vespers', 'vespers-final', 'vespers-glow', 'vespers-ui'],
   },
@@ -161,7 +161,12 @@ export const works = [
   number: String(index + 1).padStart(2, '0'),
   plates: [work.id + '-cover', ...work.plates],
   github: work.repo ? profile + '/' + work.repo : null,
-  url: work.repoOnly ? profile + '/' + work.repo : work.film ? '/films/' + work.film + '.mp4' : work.url,
+  url: work.repoOnly ? profile + '/' + work.repo : work.film ? import.meta.env.BASE_URL + 'films/' + work.film + '.mp4' : work.url,
 }))
-export const slidePath = (key) => '/media/' + key + '.webp'
-export const wallPath = (key) => '/wall/' + key + '.webp'
+export const slidePath = (key) => import.meta.env.BASE_URL + 'media/' + key + '.webp'
+// The first frame needs every texture. Ship them together, keeping individual URLs in dev.
+const textures = import.meta.env.PROD
+  ? import.meta.glob('./public/wall/*.webp', { eager: true, query: '?inline', import: 'default' })
+  : {}
+export const wallPath = (key) =>
+  textures['./public/wall/' + key + '.webp'] ?? import.meta.env.BASE_URL + 'wall/' + key + '.webp'

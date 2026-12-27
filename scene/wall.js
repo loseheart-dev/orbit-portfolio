@@ -121,7 +121,7 @@ export function createWall(scene, reduced) {
       if (narrow && work.id === 'churn') continue
       const video = document.createElement('video')
       video.loop = video.muted = video.playsInline = true
-      video.src = '/media/' + work.loop + '-loop.mp4'
+      video.src = import.meta.env.BASE_URL + 'media/' + work.loop + '-loop.mp4'
       const texture = new T.VideoTexture(video)
       texture.colorSpace = T.SRGBColorSpace
       video.onloadedmetadata = () => {

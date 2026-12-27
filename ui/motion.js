@@ -33,7 +33,7 @@ function titleLayer(id, part) {
   const image = new Image()
   image.alt = ''
   image.className = part
-  image.src = '/layers/' + id + '-' + part + '.webp'
+  image.src = import.meta.env.BASE_URL + 'layers/' + id + '-' + part + '.webp'
   return image
 }
 

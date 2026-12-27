@@ -2,6 +2,7 @@ import * as T from 'three'
 import { createWall } from './wall.js'
 import { createFigure } from './figure.js'
 import { stage } from './stage.js'
+import { portraitLens } from './lens.js'
 
 const { smoothstep, lerp, damp, clamp } = T.MathUtils
 
@@ -17,15 +18,15 @@ export function buildRoom(host, reduced = false) {
     camera = new T.PerspectiveCamera(56, 1, 0.06, 88)
   scene.background = new T.Color('#08090d')
   const wall = createWall(scene, reduced)
-  const figure = createFigure()
-  figure.person.traverse((o) => o.layers.enable(1))
+  const figure = createFigure(renderer)
+  const draw = portraitLens(renderer, scene, camera, figure.person)
   scene.add(figure.person)
   const stageFX = stage(scene)
   let lastWidth, lastHeight, pixelRatio
   function resize() {
     const width = host.clientWidth,
       height = host.clientHeight
-    const density = Math.min(devicePixelRatio, 1.8, Math.sqrt(3100000 / (width * height)))
+    const density = Math.min(Math.max(1.38, devicePixelRatio), 2, Math.sqrt(3570000 / (width * height)))
     if (!width || !height || (lastWidth === width && lastHeight === height && density === pixelRatio))
       return
     lastWidth = width
@@ -41,14 +42,10 @@ export function buildRoom(host, reduced = false) {
   const ray = new T.Raycaster(),
     mouse = new T.Vector2()
   function hit(x, y) {
+    if (approach > .001) return
     ray.setFromCamera(mouse.set((2 * x) / host.clientWidth - 1, 1 - (2 * y) / host.clientHeight), camera)
-    const tile = ray.intersectObjects(wall.tiles, false)[0]
-    if (!tile) return null
-    if (x > host.clientWidth * 0.34 && x < host.clientWidth * 0.66 && y > host.clientHeight * 0.49) {
-      const person = ray.intersectObject(figure.person, true)[0]
-      if (person && person.distance < tile.distance) return null
-    }
-    return tile.object
+    if (figure.hit(ray.ray)) return figure.person
+    return ray.intersectObjects(wall.tiles, false)[0]?.object
   }
   function corners(tile) {
     return [
@@ -68,8 +65,13 @@ export function buildRoom(host, reduced = false) {
     y = 0,
     focus = 0,
     turn = 0,
-    prevAngle = 0
-  function render({ t, dt, progress, angle, hover, targetX = 0, targetY = 0, selected }) {
+    prevAngle = 0,
+    approach = 0,
+    orbit = 0,
+    close = 1,
+    returning = 0,
+    wasOpen = false
+  function render({ t, dt, progress, angle, hover, targetX = 0, targetY = 0, selected, muse }) {
     const portrait = 1 - smoothstep(camera.aspect, 0.58, 1.14)
     const s = smoothstep(progress, 0.17, 0.94)
     const f = 1 - (1 - progress) ** 1.93
@@ -85,29 +87,59 @@ export function buildRoom(host, reduced = false) {
     tint.lerp(accent.set(selected?.color || '#ffcd99'), mix)
     const slow = reduced ? 0 : Math.sin(t * 0.35)
     const finalFov = 55 + portrait * 14 - smoothstep(camera.aspect, 1.95, 2.45) * 4
-    camera.fov = lerp(96 + portrait * 21, finalFov, s) - 1.8 * focus
+    // Follow a continuous arc around her feet. Pull focus as the camera
+    // passes the shoulder, then finish the dolly with a longer portrait lens.
+    const looking = !!muse?.open
+    const initialBearing = Math.PI - .205
+    // Freeze the bearing at release. Even after several full rotations,
+    // the return arc must be the shortest path back to the original bay.
+    if (wasOpen && !looking) {
+      const fraction = smoothstep(approach, 0, .87)
+      const heading = (initialBearing + orbit) * fraction
+      returning = Math.atan2(Math.sin(heading),Math.cos(heading)) / Math.max(.0001,fraction)
+    }
+    wasOpen = looking
+    if (reduced) {
+      approach = looking ? 1 : 0
+      orbit = muse?.angle || 0
+      close = muse?.zoom ?? 1
+    } else {
+      approach = clamp(approach + (looking ? 1 : -1) * dt / (looking ? 1.75 : 1.36), 0, 1)
+      orbit = looking ? damp(orbit, muse.angle, 14, dt) : 0
+      close = damp(close, muse?.zoom ?? 1, 8.25, dt)
+    }
+    const study = smoothstep(approach, 0, 1)
+    const swing = smoothstep(approach, 0, .87)
+    const push = smoothstep(approach, .36, 1) * close
+    const galleryFov = lerp(96 + portrait * 21, finalFov, s) - 1.8 * focus
+    camera.fov = lerp(galleryFov, 36, study) - push * (10.82 - .69 * portrait)
     camera.updateProjectionMatrix()
-    // In portrait the copy sits beside the character. Shift the lens instead
-    // of moving his feet or the contact shadows underneath him.
-    camera.projectionMatrix.elements[8] = -portrait * 0.49 * focus
+    camera.projectionMatrix.elements[8] = -portrait * .49 * focus
     camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert()
-    const height = 1.49 + (1 - f) * 26 + focus * 0.09
-    const distance = 5.46 - portrait * 0.65 + focus * 0.13
-    const z = distance * s + 0.001
-    const arc = (1 - progress) * s * Math.PI * 0.82
-    const dx = (x * 0.13 + slow * 0.024) * s
-    camera.position.set(z * Math.sin(arc) + dx, height, z * Math.cos(arc))
-    const aim =
-      lerp(0.33, 2.34, smoothstep(progress, 0.26, 0.97)) +
-      1.65 * Math.sin(s * Math.PI) +
-      y * 0.065 * s +
-      focus * 0.14
-    camera.rotation.set(Math.atan2(aim - height, z), arc + dx * 0.12, -0.008 * turn * s, 'YXZ')
+    const height = 1.49 + (1 - f) * 26 + focus * .09
+    const z = (5.46 - portrait * .65 + focus * .13) * s + .001
+    const arc = (1 - progress) * s * Math.PI * .82
+    const dx = (x * .13 + slow * .024) * s
+    const aim = lerp(.33, 2.34, smoothstep(progress, .26, .97)) +
+      1.65 * Math.sin(s * Math.PI) + y * .065 * s + focus * .14
+    const azimuth = arc + swing * (looking ? initialBearing + orbit : returning)
+    const full = .90 + .015 * portrait
+    const offset = lerp(aim, full, smoothstep(approach, 0, .54)) + push * (.574 - .042 * portrait)
+    const camY = lerp(height, 1.14, study) + push * .48
+    const distance = lerp(z, 3.22 + .37 * portrait, study) - push * (1.66 - .02 * portrait)
+    camera.position.set(distance * Math.sin(azimuth) + dx * (1-study), camY, distance * Math.cos(azimuth))
+    camera.rotation.set(Math.atan2(offset - camY, distance), azimuth + dx * .12 * (1-study), -.008 * turn * s, 'YXZ')
     wall.move(wallAngle, velocity, hover, focus, dt)
-    figure.pose(t, x + 0.12 * turn - 0.67 * focus * portrait, focus)
-    stageFX.illuminate(t, s, focus, tint)
-    stageFX.reflect(renderer, camera, t, s, focus, tint, reduced)
-    renderer.render(scene, camera)
+    figure.pose(t, x + 0.12 * turn - 0.67 * focus * portrait, focus, study)
+    stageFX.illuminate(t, s, focus, tint, study)
+    if (push < .55) stageFX.reflect(renderer, camera, t, s, focus, tint, reduced)
+    draw(smoothstep(approach, .04, .78), push)
   }
-  return { ready: wall.ready, render, hit, corners, pauseReels: wall.pauseReels }
+  return {
+    ready: Promise.all([wall.ready, figure.ready]),
+    render, hit, corners,
+    avatar: figure.person,
+    inspect: figure.inspect,
+    pauseReels: wall.pauseReels,
+  }
 }

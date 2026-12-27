@@ -19,6 +19,7 @@ const floorFrag = /* glsl */ `
  uniform vec3 tint;
  uniform float focus;
  uniform float reflectivity;
+ uniform float portrait;
  float soft(float x){return exp(-x*x);}
  float ellipse(vec2 p,vec2 scale){return exp(-dot(p/scale,p/scale));}
  void main(){
@@ -46,12 +47,16 @@ const floorFrag = /* glsl */ `
    vec3 base=mix(amber,tint,focus*.34)*(.022+light*.46+spec*.19);
    base*=1.-.71*smoothstep(5.,12.15,dist);
    base*=1.+grain.x*.10+micro.r*.12+.15*smoothNoise.b;
-   float ao=1.-.85*ellipse(p,vec2(.47,.225));
-   float feet=1.-.91*ellipse(vec2(abs(p.x)-.14,p.y+.025),vec2(.108,.225));
+   base=mix(base,vec3(.173,.185,.239)*(.24+.44*light+.33*spec),portrait);
+   float keyPool=ellipse(p+vec2(-.25,.44),vec2(1.34,1.08));
+   base+=keyPool*mix(vec3(.115,.088,.062),vec3(.135,.147,.182),portrait);
+   vec2 hem = p - vec2(0.,.047);
+   float ao=1.-.82*ellipse(hem,vec2(.49,.39));
+   float train=1.-.93*(1.-smoothstep(.80,1.27,length(hem/vec2(.331,.265))));
    float shadowCast=soft((p.x-.13*p.y)/(.21+.10*max(p.y,0.)))*smoothstep(-.02,.28,p.y)*(1.-smoothstep(.45,3.9,p.y));
-   float leg=soft((abs(p.x-.13*p.y)-.133)/(.082+.135*max(p.y,0.)))*smoothstep(-.12,.13,p.y)*(1.-smoothstep(.32,1.6,p.y));
+   float skirtShadow=soft((p.x-.17*p.y)/(.35+.09*max(p.y,0.)))*smoothstep(-.16,.19,p.y)*(1.-smoothstep(.23,2.1,p.y));
    float reflection=reflectivity*pow(grazing,1.3)*(.22+.33*smoothstep(4.,11.8,dist));
-   vec3 col=(base+refl*reflection)*(1.-.64*max(shadowCast,leg))*ao*feet;
+   vec3 col=(base+refl*reflection)*(1.-.64*max(shadowCast,skirtShadow))*ao*train;
    float border=soft((dist-11.82)*6.3)*.42+soft((dist-11.8)*47.)*1.1;
    col+=border*vec3(1.,.53,.19);
    col*=1.-.12*soft((dist-5.2)*60.)-.21*soft((dist-11.46)*70.);
@@ -82,6 +87,7 @@ export function stage(scene) {
     surface: { value: randomSurface() },
     tint: { value: new T.Color('#ffba79') },
     focus: { value: 0 },
+    portrait: { value: 0 },
     reflectivity: { value: 0 },
   }
   const floor = new T.Mesh(
@@ -115,7 +121,7 @@ export function stage(scene) {
     renderer.setRenderTarget(null)
   }
   // The key grazes the shoulders from above and the opposite side catches the active screen colour.
-  const key = new T.DirectionalLight('#ffc589', 6.1)
+  const key = new T.DirectionalLight('#ffdec5', 3.1)
   key.position.set(-2.6, 3.7, -4.6)
   const edge = new T.DirectionalLight('#ffe3c4', 3.8)
   edge.position.set(3.6, 2.4, -3.9)
@@ -123,7 +129,10 @@ export function stage(scene) {
   back.position.set(-2, 2, 3.1)
   const fill = new T.HemisphereLight('#e4ecff', '#a56543', 0.67)
   scene.add(key, edge, back, fill)
-  for (const light of [key, edge, back, fill]) light.layers.enable(1)
+  for (const light of [key, edge, back, fill]) {
+    light.layers.enable(1)
+    light.layers.enable(2)
+  }
   const rim = new T.Color('#d6e6ff')
 
   const count = 440
@@ -167,12 +176,21 @@ export function stage(scene) {
     })
   )
   scene.add(dust)
-  function illuminate(t, landing, focus, tint) {
+  const pearl = new T.Color('#e1e9ff')
+  const honey = new T.Color('#ffce99')
+  const complexion = new T.Color('#ffe6d3')
+  const softbox = new T.Color('#ffe4ef')
+  function illuminate(t, landing, focus, tint, portrait) {
+    uniforms.portrait.value = portrait
+    key.color.copy(honey).lerp(softbox, portrait)
+    back.color.copy(complexion).lerp(pearl, portrait)
+    back.intensity = 1.43 + portrait * 2.12
+    fill.intensity = .69 + portrait * .24
     edge.color.copy(rim).lerp(tint, focus * 0.85)
-    edge.intensity = 4.2 + focus * 4
-    key.intensity = 6.5 + focus * 1.5
+    edge.intensity = 3.05 + focus * 2.8 - portrait * 1.84
+    key.intensity = 4.16 + focus * 1.35 - portrait * 1.82
     dust.material.uniforms.time.value = t
-    dust.material.uniforms.visibility.value = landing * (0.5 + focus * 0.22)
+    dust.material.uniforms.visibility.value = landing * (0.5 + focus * 0.22) * (1 - .6 * portrait)
     dust.material.uniforms.color.value.copy(rim).lerp(tint, focus * 0.5)
   }
   return { reflect, illuminate }

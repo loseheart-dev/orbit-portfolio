@@ -230,7 +230,7 @@ export function feature(reduced) {
       video.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 470, easing: 'ease-out' })
       art.replaceChildren(video)
     }
-    video.src = '/media/' + work.loop + '-preview.mp4'
+    video.src = import.meta.env.BASE_URL + 'media/' + work.loop + '-preview.mp4'
     art.append(video)
     video.play().catch(() => {
       if (paused || token !== revision) return

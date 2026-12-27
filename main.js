@@ -1,6 +1,7 @@
 import { works, wallPath } from './gallery.js'
 import { feature } from './ui/feature.js'
 import { buildRoom } from './scene/room.js'
+import { portraitControls } from './ui/muse.js'
 
 const $ = (selector) => document.querySelector(selector)
 const body = document.body,
@@ -37,6 +38,7 @@ let frameTime = 0,
   drawnWork,
   dirty = true,
   ring
+const muse = portraitControls(() => { dirty = true }, () => leaveMuse())
 const tour = $('#tour')
 const modulo = (n) => ((n % works.length) + works.length) % works.length
 const linkedWork = () => works.find((work) => work.id === location.hash.slice(1))
@@ -68,7 +70,7 @@ function setTour(running) {
 function syncMedia() {
   dirty = true
   const blocked = document.hidden || menu.open
-  room?.pauseReels(blocked || !!detail.active)
+  room?.pauseReels(blocked || !!detail.active || muse.view.open)
   detail.setPaused(blocked)
 }
 function arrive() {
@@ -76,7 +78,38 @@ function arrive() {
   body.classList.remove('intro')
   driftAfter = performance.now() + 2500
 }
+function showMuse(restore = false) {
+  if (body.classList.contains('loading') || muse.view.open) return
+  if (detail.active) leave(true, true)
+  if (menu.open) menu.close()
+  setTour(false)
+  arrive()
+  drag = pendingTap = null
+  idlePointer()
+  goal = angle
+  throwSpeed = 0
+  overHost = false
+  if (!restore) history.pushState({ portrait: true }, '', '#muse')
+  document.title = 'Muse — 三维作品展厅'
+  muse.open()
+  room?.inspect().then(() => { dirty = true })
+  syncMedia()
+}
+function leaveMuse(restore = false) {
+  if (!muse.view.open) return
+  if (!restore) {
+    if (history.state?.portrait) history.back()
+    else history.replaceState(null, '', location.pathname + location.search)
+  }
+  document.title = 'Loseheart — 三维作品展厅'
+  muse.hide()
+  idlePointer()
+  driftAfter = performance.now() + 3200
+  syncMedia()
+}
+$('#avatar').onclick = () => showMuse()
 function select(work, tile = null, direction = 1, restore = false) {
+  if (muse.view.open) leaveMuse(true)
   lastAction = performance.now()
   resetTourClock()
   const points = tile ? room.corners(tile) : null
@@ -115,6 +148,8 @@ function leave(now = false, restore = false) {
   syncMedia()
 }
 function followAddress() {
+  if (location.hash === '#muse') return showMuse(true)
+  if (muse.view.open) leaveMuse(true)
   const target = linkedWork()
   if (target === detail.active) return
   setTour(false)
@@ -124,6 +159,7 @@ function followAddress() {
 window.addEventListener('popstate', followAddress)
 window.addEventListener('hashchange', followAddress)
 function replay() {
+  if (muse.view.open) return leaveMuse()
   if (!room) return
   leave(true)
   if (reduced) {
@@ -190,6 +226,7 @@ menu.onclick = (e) => {
 }
 window.addEventListener('keydown', (e) => {
   if (menu.open || screenshot.open || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
+  if (muse.view.open) return muse.key(e)
   if (e.key === 'Escape') {
     if (detail.active) leave()
     else arrive()
@@ -211,6 +248,7 @@ window.addEventListener(
     )
       return
     e.preventDefault()
+    if (muse.view.open) return muse.wheel(e)
     const delta = (Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY) * (e.deltaMode ? 16 : 1)
     const now = performance.now()
     if (progress < 1) {
@@ -240,6 +278,7 @@ function hit(e) {
   return room?.hit(e.clientX, e.clientY)
 }
 host.onpointerdown = (e) => {
+  if (muse.view.open) return muse.down(e)
   if (!room || !e.isPrimary || e.button !== 0) return
   pendingTap = null
   host.setPointerCapture(e.pointerId)
@@ -258,6 +297,7 @@ host.onpointerdown = (e) => {
   host.style.cursor = 'grabbing'
 }
 host.onpointermove = (e) => {
+  if (muse.view.open) return muse.move(e)
   if (!room || !e.isPrimary) return
   const { clientX: x, clientY: y } = e
   if (drag) {
@@ -281,7 +321,7 @@ host.onpointermove = (e) => {
   if (!tile) return idlePointer()
   over = tile
   host.style.cursor = 'pointer'
-  hint.textContent = tile.userData.work.name
+  hint.textContent = tile === room.avatar ? '查看 Muse' : tile.userData.work.name
   hint.style.transform =
     'translate(' +
     Math.min(innerWidth - hint.offsetWidth - 14, x + 15) +
@@ -290,6 +330,7 @@ host.onpointermove = (e) => {
     'px)'
 }
 host.onpointerup = (e) => {
+  if (muse.view.open) return muse.up(e)
   if (!drag || !e.isPrimary) return
   const { dist, wasIntro, t } = drag
   drag = null
@@ -308,7 +349,8 @@ host.onpointerup = (e) => {
     return
   }
   const tile = hit(e)
-  if (tile) pendingTap = () => select(tile.userData.work, tile)
+  if (tile === room.avatar) pendingTap = () => showMuse()
+  else if (tile) pendingTap = () => select(tile.userData.work, tile)
 }
 // A touch synthesizes a click after pointerup. Opening the preview earlier
 // would put its outbound link under that same tap.
@@ -317,7 +359,8 @@ host.onclick = () => {
   pendingTap = null
   action?.()
 }
-host.onpointercancel = () => {
+host.onpointercancel = (e) => {
+  if (muse.view.open) return muse.up(e)
   drag = null
   pendingTap = null
   throwSpeed = 0
@@ -382,11 +425,12 @@ function tick(now) {
       if (progress === 1) arrive()
     }
     if (touring && now >= nextStep) step(1)
+    muse.tick(dt)
     detail.tick(now)
   }
   if (!room) return
   if (!reduced) time += dt
-  const idle = progress === 1 && !detail.active && !drag && !menu.open
+  const idle = progress === 1 && !detail.active && !muse.view.open && !drag && !menu.open
   if (idle && !reduced) {
     goal += throwSpeed * dt
     throwSpeed *= Math.exp(-5.5 * dt)
@@ -418,6 +462,7 @@ function tick(now) {
     targetX: follow ? pointX : 0,
     targetY: follow ? pointY : 0,
     selected: detail.active,
+    muse: muse.view,
   })
 }
 function renderList() {
@@ -426,6 +471,8 @@ function renderList() {
   $('#home').disabled = true
   host.replaceChildren()
   host.classList.add('fallback')
+  host.setAttribute('aria-label', '作品列表')
+  muse.fallback(host)
   for (const work of works) {
     const button = document.createElement('button')
     const label = document.createElement('strong')
@@ -448,7 +495,7 @@ async function init() {
         },
         { once: true }
       )
-      if (linkedWork()) arrive()
+      if (linkedWork() || location.hash === '#muse') arrive()
       room.render({ t: 0, dt: 0.016, angle: 0, progress })
     }
   } catch (error) {
@@ -459,7 +506,7 @@ async function init() {
   driftAfter = lastTime + 2600
   body.classList.remove('loading')
   if (reduced) arrive()
-  if (linkedWork()) followAddress()
+  if (linkedWork() || location.hash === '#muse') followAddress()
   else syncMedia()
   requestAnimationFrame(tick)
 }

@@ -1018,3 +1018,132 @@ body.switching #close {
     top: calc(105px + min(25.3125vw, 18.84375svh));
   }
 }
+
+body > #avatar {
+  position: fixed;
+  z-index: 3;
+  bottom: 41%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 9px 15px;
+  font-size: 13px;
+  border-radius: 30px;
+  background: #0b0b10d9;
+  pointer-events: none;
+  opacity: 0;
+}
+body > #avatar:focus-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+.fallback #avatar img {
+  object-position: 50% 39%;
+}
+.portrait #room.fallback {
+  visibility: hidden;
+}
+#museStill {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  scale: none;
+  outline-offset: -4px;
+}
+#museStill::before {
+  content: '';
+  position: absolute;
+  inset: -14%;
+  background: var(--image) center / cover;
+  filter: blur(7vmax) saturate(.6) brightness(.72);
+}
+#musePrint {
+  flex: none;
+  height: min(100dvh, 152vw);
+  mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent),
+    linear-gradient(transparent, black 8%, black 91%, transparent);
+  mask-composite: intersect;
+}
+#museStill.full #musePrint {
+  height: min(100dvh, 178vw);
+  mask-image: linear-gradient(90deg, transparent, black 23%, black 77%, transparent),
+    linear-gradient(transparent, black 5%, black 96%, transparent);
+  mask-composite: intersect;
+}
+body:is(.portrait,.detail,.intro,.loading) > #avatar,
+body:not(.portrait) #museStill,
+body:not(.portrait) #exitMuse,
+body:not(.portrait) #study,
+.portrait #list,
+.portrait #profile,
+.portrait footer {
+  display: none;
+}
+.portrait #shade {
+  background: radial-gradient(ellipse at 50% 47%, transparent 39%, #06081085 92%),
+    linear-gradient(180deg,#05061056, transparent 20%, transparent 79%, #06071099);
+}
+#study {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  bottom: max(5.25svh, env(safe-area-inset-bottom), 22px);
+  left: var(--gutter);
+  right: var(--gutter);
+  gap: 12px;
+  pointer-events: none;
+}
+#study h2 {
+  margin: 0 auto 0 0;
+  font: 400 clamp(46px,7.3vw,105px)/1 var(--serif);
+  letter-spacing: -.06em;
+  text-shadow: 0 1px 20px #03112470;
+}
+#framing,
+#orbit {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50px;
+  background: #15151d57;
+  border: 1px solid #fffcf366;
+  backdrop-filter: blur(16px);
+}
+#framing {
+  gap: 2px;
+  padding: 4px;
+}
+#framing button {
+  padding: 0 20px;
+  font-size: 13px;
+  min-height: 36px;
+  border-radius: 30px;
+  letter-spacing: .06em;
+  transition: color .25s, background .25s;
+}
+#framing button[aria-pressed="true"],
+#orbit[aria-pressed="true"] {
+  color: #201f24;
+  background: var(--paper);
+}
+#orbit {
+  width: 46px;
+  height: 46px;
+}
+#orbit[aria-pressed="true"] path:first-child,
+#orbit[aria-pressed="false"] path:last-child {
+  display: none;
+}
+@media (max-width: 650px) {
+  #study {
+    gap: 7px;
+    bottom: max(3.6svh, env(safe-area-inset-bottom), 18px);
+  }
+  #framing button {
+    padding: 0 13px;
+    font-size: 12px;
+  }
+}
