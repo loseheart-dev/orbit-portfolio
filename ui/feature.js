@@ -117,8 +117,8 @@ function caption(work, reduced) {
     }
     document.documentElement.style.setProperty('--accent', work.color)
   } else {
-    title.innerHTML = 'Lose<i>heart</i>'
-    desc.textContent = '卢世豪　/　开发与创意编程'
+    title.innerHTML = 'lose<i>heart</i>'
+    desc.textContent = ''
     edition.replaceChildren()
     document.documentElement.style.removeProperty('--accent')
   }

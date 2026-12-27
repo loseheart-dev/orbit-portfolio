@@ -102,7 +102,6 @@ function showMuse(restore = false) {
   throwSpeed = 0
   overHost = false
   if (!restore) history.pushState({ portrait: true }, '', '#jianyue')
-  document.title = '见月 — 三维作品展厅'
   muse.open(portraitAddress())
   room?.inspect().then(() => { dirty = true })
   syncMedia()
@@ -113,7 +112,6 @@ function leaveMuse(restore = false) {
     if (history.state?.portrait) history.back()
     else history.replaceState(null, '', location.pathname + location.search)
   }
-  document.title = 'Loseheart — 三维作品展厅'
   muse.hide()
   idlePointer()
   driftAfter = performance.now() + 3200
@@ -134,7 +132,6 @@ function select(work, tile = null, direction = 1, restore = false) {
     if (detail.active) history.replaceState(history.state, '', '#' + work.id)
     else history.pushState({ gallery: true }, '', '#' + work.id)
   }
-  document.title = work.name + ' — 三维作品展厅'
   detail.open(work, points, tile?.userData.key, direction)
   for (const [i, b] of Array.from($('nav').children).entries())
     b.setAttribute('aria-current', work.index === i)
@@ -150,7 +147,6 @@ function leave(now = false, restore = false) {
     if (history.state?.gallery) history.back()
     else history.replaceState(null, '', location.pathname + location.search)
   }
-  document.title = 'Loseheart — 三维作品展厅'
   if ($('#feature').contains(document.activeElement) || document.activeElement === $('#destination')) {
     $('#list').focus({ preventScroll: true })
   }
