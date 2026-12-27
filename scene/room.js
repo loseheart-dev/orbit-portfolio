@@ -6,7 +6,7 @@ import { portraitLens } from './lens.js'
 
 const { smoothstep, lerp, damp, clamp } = T.MathUtils
 
-export function buildRoom(host, reduced = false) {
+export function buildRoom(host, reduced, assets) {
   const renderer = new T.WebGLRenderer({
     antialias: true,
     alpha: false,
@@ -17,8 +17,8 @@ export function buildRoom(host, reduced = false) {
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(56, 1, 0.06, 88)
   scene.background = new T.Color('#08090d')
-  const wall = createWall(scene, reduced)
-  const figure = createFigure(renderer)
+  const wall = createWall(scene, reduced, assets)
+  const figure = createFigure(renderer, assets.model, assets.portraitBytes)
   const draw = portraitLens(renderer, scene, camera, figure.person)
   scene.add(figure.person)
   const stageFX = stage(scene)
@@ -26,7 +26,7 @@ export function buildRoom(host, reduced = false) {
   function resize() {
     const width = host.clientWidth,
       height = host.clientHeight
-    const density = Math.min(Math.max(1.38, devicePixelRatio), 2, Math.sqrt(3570000 / (width * height)))
+    const density = Math.min(Math.max(1, devicePixelRatio), 2, Math.sqrt(3570000 / (width * height)))
     if (!width || !height || (lastWidth === width && lastHeight === height && density === pixelRatio))
       return
     lastWidth = width
@@ -71,7 +71,7 @@ export function buildRoom(host, reduced = false) {
     close = 1,
     returning = 0,
     wasOpen = false
-  function render({ t, dt, progress, angle, hover, targetX = 0, targetY = 0, selected, muse }) {
+  function render({ t, dt, progress, angle, hover, targetX = 0, targetY = 0, selected, muse, initial }) {
     const portrait = 1 - smoothstep(camera.aspect, 0.58, 1.14)
     const s = smoothstep(progress, 0.17, 0.94)
     const f = 1 - (1 - progress) ** 1.93
@@ -100,7 +100,7 @@ export function buildRoom(host, reduced = false) {
       returning = Math.atan2(Math.sin(heading),Math.cos(heading)) / Math.max(.0001,fraction)
     }
     wasOpen = looking
-    if (reduced) {
+    if (reduced || (initial && looking)) {
       approach = looking ? 1 : 0
       orbit = muse?.angle || 0
       close = muse?.zoom ?? 1
@@ -140,12 +140,20 @@ export function buildRoom(host, reduced = false) {
     stageFX.illuminate(t, s, focus, tint, study)
     if (push < .55) stageFX.reflect(renderer, camera, t, s, focus, tint, reduced)
     draw(smoothstep(approach, .04, .78), push, t, azimuth)
+    if (progress > .86 && !looking && !selected) wall.updateReels(camera, t)
   }
   return {
     ready: Promise.all([wall.ready, figure.ready]),
-    render, hit, corners,
+    render, hit, corners, resize,
+    dispose() {
+      window.removeEventListener('resize', resize)
+      wall.pauseReels(true)
+      figure.cancelInspect()
+      renderer.dispose()
+    },
     avatar: figure.person,
     inspect: figure.inspect,
+    cancelInspect: figure.cancelInspect,
     pauseReels: wall.pauseReels,
   }
 }

@@ -1,4 +1,6 @@
-import { poster, preview } from './posters.js'
+import { optimized, preview } from './posters.js'
+import { bandwidth, saveData } from './network.js'
+import { filmPlayer } from './player.js'
 import { works, slidePath, wallPath } from '../gallery.js'
 import { composeCover } from './motion.js'
 import './motion.css'
@@ -133,34 +135,49 @@ function caption(work, reduced) {
       { duration: 390, easing: ease }
     )
 }
-function unload() {
-  if (film.hasAttribute('src')) {
-    film.pause()
-    film.removeAttribute('src')
-    film.load()
+const player = filmPlayer(film, $('#quality'), $('#retryFilm'))
+let pending, previewTimeout
+function stopPreview(keepPoster = false) {
+  clearTimeout(previewTimeout)
+  if (!keepPoster) {
+    pending?.removeAttribute('src')
+    pending = null
   }
   const old = art.querySelector('video')
-  if (old) {
-    old.onplaying = null
-    old.pause()
-    old.removeAttribute('src')
-    old.load()
-  }
+  if (!old) return
+  old.onplaying = old.onerror = old.onwaiting = null
+  old.pause()
+  old.removeAttribute('src')
+  old.load()
+  old.remove()
+}
+function unload() {
+  player.close()
+  stopPreview()
   art.replaceChildren()
   art.style.background = ''
 }
-async function picture(key, name) {
-  const img = new Image()
+
+async function picture(key, name, loop) {
+  const img = pending = new Image()
   img.alt = name
   img.fetchPriority = 'high'
-  img.src = slidePath(key)
-  try {
-    await img.decode()
-  } catch {
-    img.src = wallPath(key)
-    await img.decode()
+  const compact = optimized && (bandwidth() < 2.3 || screen.clientWidth * devicePixelRatio <= 800)
+  const sources = [slidePath(key), wallPath(key)]
+  if (compact) sources.unshift(import.meta.env.BASE_URL + 'compact/' + key + '.webp')
+  if (loop) sources.unshift(wallPath(key))
+  for (const src of new Set(sources)) {
+    img.src = src
+    try {
+      await img.decode()
+      if (pending !== img) return
+      pending = null
+      return img
+    } catch {
+      if (pending !== img) return
+    }
   }
-  return img
+  pending = null
 }
 
 export function feature(reduced) {
@@ -173,7 +190,7 @@ export function feature(reduced) {
   let manual = false,
     nextFrame = 0,
     paused = false
-  const animates = () => !manual && !reduced && !paused
+  const animates = () => !manual && !reduced && !paused && !saveData()
   async function showPlate(index, interact = false) {
     if (!work) return
     slide = index
@@ -187,24 +204,24 @@ export function feature(reduced) {
       screen.setAttribute('aria-label', '放大' + work.name + '的' + shot.name + '截图')
       $('#visit').textContent = '放大网页'
     }
-    nextFrame = Infinity
+    stopPreview()
+    const loop = work.loop && !manual && !reduced && !saveData()
+    // Start the preview during the opening transition, independently of the
+    // large poster. A late poster must never detach an already playing video.
+    nextFrame = loop ? performance.now() + 280 : Infinity
     for (const [i, b] of Array.from(pages.children).entries()) b.setAttribute('aria-current', i === slide)
-    if (!art.firstElementChild) {
-      preview(art, work.id)
-      const small = new Image()
-      small.src = wallPath(current)
-      small.decode().then(() => {
-        if (token === revision && !art.firstElementChild) art.style.backgroundImage = 'url("' + small.src + '")'
-      }).catch(() => {})
-    }
-    // Keep the last good image throughout loading, including failed requests and rapid switches.
-    const img = await picture(current, work.name).catch(() => null)
+    if (!art.firstElementChild) preview(art, work.id)
+    const img = await picture(current, work.name, loop)
     if (token !== revision) return
-    nextFrame = performance.now() + (work.loop ? 1650 : 4300)
+    if (!loop) nextFrame = performance.now() + 4300
     if (!img) return
-    const frame = !reduced && current.endsWith('-cover') ? composeCover(img, work.id) : img
+    if (loop) {
+      art.prepend(img)
+      return
+    }
+    const animate = !reduced && bandwidth() >= 2.3 && current.endsWith('-cover')
+    const frame = animate ? composeCover(img, work.id) : img
     const previous = art.lastElementChild
-    if (previous?.tagName === 'VIDEO') previous.pause()
     if (previous && !reduced) {
       art.replaceChildren(previous, frame)
       frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 440, easing: 'ease-out' }).onfinish =
@@ -225,7 +242,7 @@ export function feature(reduced) {
   }
   screenshot.onclick = () => screenshot.close()
 
-  function playPreview() {
+  function playPreview(lite = optimized && bandwidth() < 2.3) {
     const token = revision
     const video = document.createElement('video')
     video.muted = video.loop = video.playsInline = true
@@ -233,21 +250,30 @@ export function feature(reduced) {
     video.style.opacity = '0'
     const reveal = () => {
       if (token !== revision || !video.isConnected) return
-      video.onplaying = null
       video.style.opacity = '1'
       video.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 470, easing: 'ease-out' })
     }
     if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(reveal)
-    else video.onplaying = reveal
-    video.onerror = () => {
-      if (token === revision) video.remove()
+    video.onplaying = () => {
+      clearTimeout(previewTimeout)
+      if (!video.requestVideoFrameCallback && video.style.opacity === '0') reveal()
     }
-    video.src = import.meta.env.BASE_URL + 'media/' + work.loop + '-preview.mp4'
+    function failed() {
+      if (token !== revision || !video.isConnected) return
+      stopPreview(true)
+      if (!paused && optimized && !lite) playPreview(true)
+    }
+    if (optimized && !lite) video.onwaiting = () => {
+      clearTimeout(previewTimeout)
+      previewTimeout = setTimeout(() => {
+        if (!paused && !video.paused && video.readyState < 3) failed()
+      }, 4500)
+    }
+    video.onerror = failed
+    video.src = import.meta.env.BASE_URL + 'media/' + work.loop + (lite ? '-lite.mp4' : '-preview.mp4')
     art.append(video)
-    video.play().catch(() => {
-      if (paused || token !== revision) return
-      video.remove()
-      nextFrame = performance.now() + 4300
+    video.play().catch(error => {
+      if (!paused && error.name !== 'AbortError') failed()
     })
   }
   function stopFlight() {
@@ -258,20 +284,23 @@ export function feature(reduced) {
     flight = null
     body.classList.remove('switching')
   }
-  let resumeFilm = false
-  function showFilm() {
-    film.setAttribute('aria-label', work.name + '宣传片')
-    const token = version
-    const cover = new Image()
-    cover.src = slidePath(work.plates[0])
-    film.poster = poster(work.id) || wallPath(work.plates[0])
-    cover.decode().then(() => {
-      if (version === token && film.readyState < 2) film.poster = cover.src
-    }).catch(() => {})
-    film.muted = true
-    film.src = work.url
-    resumeFilm = paused
-    if (!paused) film.play().catch(() => {})
+  function showFilm(requested = false) {
+    revision++
+    stopPreview()
+    screen.hidden = true
+    film.hidden = false
+    pages.replaceChildren()
+    player.open(work, paused, requested)
+    if (requested) {
+      link.replaceChildren(actionSymbol(work), '打开原片')
+      film.focus({ preventScroll: true })
+    }
+  }
+  function playFilm(event) {
+    // Modified clicks and the original-file link keep native link behaviour.
+    if (!work?.film || !film.hidden || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    event.preventDefault()
+    showFilm(true)
   }
   function open(item, pointList = null, key = null, direction = 1) {
     const switching = !!work
@@ -367,7 +396,7 @@ export function feature(reduced) {
     }
   }
   function tick(now) {
-    if (!work || work.inlineFilm || !animates() || now < nextFrame) return
+    if (!work || !film.hidden || !animates() || now < nextFrame) return
     if (work.loop) {
       nextFrame = Infinity
       playPreview()
@@ -380,6 +409,7 @@ export function feature(reduced) {
     open,
     close,
     enlarge,
+    playFilm,
     tick,
     get active() {
       return work
@@ -387,13 +417,7 @@ export function feature(reduced) {
     setPaused(value) {
       if (paused === value) return
       paused = value
-      if (work?.inlineFilm) {
-        if (paused) {
-          resumeFilm = !film.paused
-          film.pause()
-        } else if (resumeFilm) film.play().catch(() => {})
-        return
-      }
+      if (work && !film.hidden) return player.setPaused(paused)
       const video = art.querySelector('video')
       if (video) paused ? video.pause() : video.play().catch(() => {})
       else if (!paused && work) nextFrame = performance.now() + (work.loop ? 800 : 4300)

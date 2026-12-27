@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { works, wallPath } from '../gallery.js'
+import { prepareTexture } from './texture.js'
 
 const tau = 2 * Math.PI
 const columns = 18,
@@ -7,7 +7,6 @@ const columns = 18,
   radius = 12,
   width = 4.093,
   height = 2.304
-const byKey = new Map(works.flatMap((w) => w.plates.map((p) => [p, w])))
 
 // The central bay is curated, with the artwork continuing across the rear seam.
 const front = [
@@ -19,7 +18,7 @@ const front = [
   'pel2 bridge-cover blog-cover ink-red churn-menu mono-cover ding-title',
 ].map((row) => row.split(' '))
 
-function programme() {
+function programme(byKey) {
   const keys = [...byKey.keys()]
   const order = Array.from({ length: rows }, () => Array(columns))
   const used = new Map(keys.map((k) => [k, 0]))
@@ -76,31 +75,16 @@ function makeScreen() {
   return geo
 }
 
-export function createWall(scene, reduced) {
-  const wall = new T.Group(),
-    geo = makeScreen()
-  const tiles = [],
-    reels = [],
-    materials = new Map()
+export function createWall(scene, reduced, assets) {
+  const { works, wallPath, atlas, loadSheet, poster, redraw, bandwidth, saveData } = assets
+  const byKey = new Map(works.flatMap(w => w.plates.map(key => [key, w])))
+  const wall = new T.Group(), geo = makeScreen()
+  const tiles = [], materials = new Map()
   scene.add(wall)
-  const loader = new T.TextureLoader()
-  const ready = Promise.all(
-    [...byKey.keys()].map(async (key) => {
-      const mat = new T.MeshBasicMaterial({ color: 0x1c1814 })
-      materials.set(key, mat)
-      try {
-        const texture = await loader.loadAsync(wallPath(key))
-        texture.colorSpace = T.SRGBColorSpace
-        texture.anisotropy = 4
-        mat.map = texture
-        mat.color.setScalar(0.87)
-        mat.needsUpdate = true
-      } catch {
-        mat.color.set(byKey.get(key).color).multiplyScalar(0.18)
-      }
-    })
-  )
-  const plan = programme()
+  for (const [key, work] of byKey) {
+    materials.set(key, new T.MeshBasicMaterial({ color: new T.Color(work.color).multiplyScalar(.18) }))
+  }
+  const plan = programme(byKey)
   for (let row = 0; row < rows; row++)
     for (let col = 0; col < columns; col++) {
       const key = plan[row][col]
@@ -113,48 +97,139 @@ export function createWall(scene, reduced) {
       tiles.push(tile)
       wall.add(tile)
     }
-  // Several bays share each muted reel, so the GPU only decodes one copy.
-  function startReels() {
-    if (reduced || document.hidden || reels.length) return
-    const narrow = matchMedia('(max-width: 650px)').matches
-    for (const work of works.filter((w) => w.loop)) {
-      if (narrow && work.id === 'churn') continue
-      const video = document.createElement('video')
-      video.loop = video.muted = video.playsInline = true
-      video.src = import.meta.env.BASE_URL + 'media/' + work.loop + '-loop.mp4'
-      const texture = new T.VideoTexture(video)
-      texture.colorSpace = T.SRGBColorSpace
-      video.onloadedmetadata = () => {
-        const aspect = video.videoWidth / video.videoHeight / (width / height)
-        texture.repeat.set(Math.min(1, 1 / aspect), Math.min(1, aspect))
-        texture.offset.set((1 - texture.repeat.x) * 0.5, (1 - texture.repeat.y) * 0.5)
+
+  // Texture clones share one Source on the GPU. The inset keeps neighbouring
+  // tiles out of the filtered edge when the camera views the wall obliquely.
+  let resolution = 0
+  async function applySheet(image) {
+    if (!image || image.width <= resolution) return
+    const bitmap = await prepareTexture(image, true)
+    if (image.width <= resolution) return
+    resolution = image.width
+    const sheet = new T.Texture(bitmap)
+    sheet.colorSpace = T.SRGBColorSpace
+    sheet.anisotropy = 4
+    for (const [key, mat] of materials) {
+      const slot = atlas.keys.indexOf(key)
+      if (slot < 0) continue
+      const map = sheet.clone()
+      map.repeat.set(.98 / atlas.cols, .98 / atlas.rows)
+      map.offset.set((slot % atlas.cols + .01) / atlas.cols,
+        1 - (Math.floor(slot / atlas.cols) + .99) / atlas.rows)
+      mat.map?.dispose()
+      mat.map = map
+      mat.needsUpdate = true
+    }
+    redraw()
+  }
+  const loader = new T.TextureLoader()
+  const covers = new Map()
+  // On a broken sheet request use the embedded posters. Vite dev serves
+  // separate stills and does not require the publication encoder.
+  const ready = Promise.all([...byKey].map(async ([key, work]) => {
+    const url = poster(work.id) || wallPath(key)
+    if (!covers.has(url)) covers.set(url, loader.loadAsync(url).catch(() => null))
+    const texture = await covers.get(url)
+    if (!texture || resolution) return
+    texture.colorSpace = T.SRGBColorSpace
+    texture.anisotropy = 4
+    const mat = materials.get(key)
+    mat.map = texture
+    mat.needsUpdate = true
+  })).then(() => covers.clear())
+  if (atlas) loadSheet('small').then(applySheet)
+
+  // Share each decoder across its screens. Off-camera reels stay as stills
+  // until the camera can see them and the opening dolly has nearly finished.
+  const reels = []
+  const frustum = new T.Frustum(), projection = new T.Matrix4()
+  let paused = true, lastCheck = -1, refinement
+  const heroes = { tide: 'clock-cogs', churn: 'churn-stir', pelican: 'pel-1', 'pelican-orbit': 'pelican-orbit-brass' }
+  for (const work of works.filter(w => w.loop)) {
+    const group = tiles.filter(tile => tile.userData.work === work)
+    const targets = work.inlineFilm ? group : group.filter(({ userData: { key } }, i) =>
+      key === heroes[work.id] || (i % 4 === 1 && !key.endsWith('-cover')))
+    reels.push({ work, targets, playing: false })
+  }
+  function start(reel) {
+    const { work, targets } = reel
+    const video = reel.video = document.createElement('video')
+    video.loop = video.muted = video.playsInline = true
+    video.preload = 'none'
+    const texture = new T.VideoTexture(video)
+    texture.colorSpace = T.SRGBColorSpace
+    video.onloadedmetadata = () => {
+      const aspect = video.videoWidth / video.videoHeight / (width / height)
+      texture.repeat.set(Math.min(1, 1 / aspect), Math.min(1, aspect))
+      texture.offset.set((1 - texture.repeat.x) * .5, (1 - texture.repeat.y) * .5)
+    }
+    reel.mat = new T.MeshBasicMaterial({ map: texture })
+    video.onplaying = () => {
+      const reveal = () => {
+        if (video.paused || paused || !reel.playing || video.readyState < 2) return
+        for (const tile of targets) tile.material = reel.mat
       }
-      const mat = new T.MeshBasicMaterial({ map: texture })
-      const group = tiles.filter((o) => o.userData.work === work)
-      const targets = work.inlineFilm
-        ? group
-        : group.filter((o, i) => i % 4 === 1 && !o.userData.key.endsWith('-cover'))
-      const hero = group.find(
-        (o) => o.userData.key === { tide: 'clock-cogs', churn: 'churn-stir', pelican: 'pel-1', 'pelican-orbit': 'pelican-orbit-brass' }[work.id]
-      )
-      if (hero && !targets.includes(hero)) targets.push(hero)
-      video.onplaying = () => {
-        for (const o of targets) o.material = mat
-      }
-      video.dataset.fixedSpeed = work.inlineFilm ? 'true' : 'false'
-      reels.push(video)
-      video.play().catch(() => {})
+      if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(reveal)
+      else reveal()
+    }
+    video.onerror = () => stop(reel)
+    video.src = import.meta.env.BASE_URL + 'media/' + work.loop + '-loop.mp4'
+  }
+  function stop(reel) {
+    reel.playing = false
+    const video = reel.video
+    video?.pause()
+    for (const tile of reel.targets) tile.material = tile.userData.still
+    // pause() alone keeps filling the media buffer on some browsers. Give
+    // the active film the connection, but retain fully buffered loops.
+    if (paused && video?.networkState === HTMLMediaElement.NETWORK_LOADING) {
+      video.onerror = video.onplaying = video.onloadedmetadata = null
+      video.removeAttribute('src')
+      video.load()
+      reel.mat.map.dispose()
+      reel.mat.dispose()
+      reel.video = reel.mat = null
     }
   }
-  function pauseReels(paused) {
-    if (!paused) startReels()
-    for (const video of reels) paused ? video.pause() : video.play().catch(() => {})
+  function pauseReels(value) {
+    paused = value
+    if (paused) {
+      refinement?.abort()
+      refinement = null
+      for (const reel of reels) stop(reel)
+    } else if (atlas && !refinement && !saveData()) {
+      refinement = new AbortController()
+      loadSheet('large', refinement.signal).then(applySheet)
+    }
+    lastCheck = -1
+  }
+  function updateReels(camera, time) {
+    if (paused || reduced || time - lastCheck < .45 || saveData()) return
+    lastCheck = time
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    let slots = bandwidth() < 1.5 ? 1 : innerWidth < 650 ? 2 : reels.length
+    let started = false
+    for (const reel of reels) {
+      if (reel.blocked || reel.video?.error) continue
+      const visible = slots > 0 && reel.targets.some(tile => frustum.intersectsObject(tile))
+      if (visible) slots--
+      if (!visible && reel.playing) stop(reel)
+      if (!visible || reel.playing || started) continue
+      if (!reel.video) start(reel)
+      started = reel.playing = true
+      const video = reel.video
+      video.play().catch(error => {
+        if (video !== reel.video || error.name === 'AbortError') return
+        reel.blocked = true
+        stop(reel)
+      })
+    }
   }
   function move(angle, velocity, over, emphasis, delta) {
     wall.rotation.y = angle
     const speed = 1 + Math.min(2, Math.abs(velocity) * 0.75)
-    for (const video of reels)
-      if (video.dataset.fixedSpeed !== 'true' && Math.abs(video.playbackRate - speed) > 0.1)
+    for (const { playing, video, work } of reels)
+      if (playing && !work.inlineFilm && Math.abs(video.playbackRate - speed) > 0.1)
         video.playbackRate = speed
     const brightness = 0.91 - 0.7 * emphasis
     for (const m of materials.values()) if (m.map) m.color.setScalar(brightness)
@@ -171,5 +246,5 @@ export function createWall(scene, reduced) {
       mesh.position.z = -r * Math.cos(mesh.rotation.y)
     }
   }
-  return { tiles, ready, move, pauseReels }
+  return { tiles, ready, move, pauseReels, updateReels }
 }

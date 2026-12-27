@@ -2,6 +2,7 @@ import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js'
+import { prepareTexture } from './texture.js'
 
 const { clamp } = T.MathUtils
 
@@ -85,9 +86,10 @@ export function rig({ scene: root, animations }, env) {
     if (o.isBone) joints[o.name] = o
     if (!o.isMesh) return
     finish(o.material, env)
-    // These meshes stay in the shot. Avoid updating all skinned vertex
-    // bounds a second time when rendering the floor reflection.
+    // Culling is off and picking uses a separate silhouette. Three also needs
+    // a sorting center: use the existing GLTF bounds, not a CPU skinning pass.
     o.frustumCulled = false
+    if (o.isSkinnedMesh && o.geometry.boundingSphere) o.boundingSphere = o.geometry.boundingSphere.clone()
   })
   const spine = new T.Quaternion()
   const head = new T.Quaternion()
@@ -120,32 +122,62 @@ export function portraitEnvironment(renderer) {
   return env
 }
 
-export function createFigure(renderer) {
+export function createFigure(renderer, entry, portraitBytes) {
   const person = new T.Group()
   person.rotation.y = Math.PI
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-  const env = portraitEnvironment(renderer)
-  let hall, close, loading
-  const load = async name => {
-    const gltf = await loader.loadAsync(import.meta.env.BASE_URL + 'models/' + name + '.glb')
+  let env, hall, close, inspection
+  const path = name => import.meta.env.BASE_URL + 'models/' + name + '.glb'
+  function attach(gltf) {
+    env ??= portraitEnvironment(renderer)
     const model = rig(gltf, env)
     person.add(model.root)
     return model
   }
-  const ready = load('jianyue-hall').catch(() => {
-    loading = load('jianyue')
-    return loading
-  }).then(model => { hall = model })
+  const light = entry ? loader.parseAsync(entry, '') : loader.loadAsync(path('jianyue-entry'))
+  const ready = light.catch(() => loader.loadAsync(path('jianyue-hall'))).then(gltf => {
+    hall = attach(gltf)
+  })
 
-  function inspect() {
-    if (!loading) loading = load('jianyue').then(model => {
-      close = model
-      model.root.visible = false
-    }).catch(error => {
-      loading = null
-      console.warn('见月近景模型加载失败，保留展厅模型。', error)
-    })
-    return loading
+  async function inspect() {
+    if (close || inspection) return
+    const task = inspection = new AbortController()
+    try {
+      let data = await portraitBytes(task.signal)
+      if (task.signal.aborted) return
+      if (!data) {
+        const response = await fetch(path('jianyue'), { signal: task.signal })
+        if (!response.ok) throw Error('HTTP ' + response.status)
+        data = await response.arrayBuffer()
+      }
+      const gltf = await loader.parseAsync(data, '')
+      if (task.signal.aborted) return
+      // A single draw that first touches all the 4K textures stalls the dolly.
+      // Upload at most one atlas per frame while the hall model stays visible.
+      const textures = new Set()
+      gltf.scene.traverse(object => {
+        if (object.material?.map) textures.add(object.material.map)
+      })
+      for (const texture of textures) {
+        await new Promise(requestAnimationFrame)
+        if (!task.signal.aborted) texture.image = await prepareTexture(texture.image, texture.flipY)
+        if (task.signal.aborted) {
+          for (const map of textures) map.dispose()
+          return
+        }
+        renderer.initTexture(texture)
+      }
+      close = attach(gltf)
+      close.root.visible = false
+    } catch (error) {
+      if (!task.signal.aborted) console.warn('见月近景模型加载失败，保留展厅模型。', error)
+    } finally {
+      if (inspection === task) inspection = null
+    }
+  }
+  function cancelInspect() {
+    inspection?.abort()
+    inspection = null
   }
 
   function pose(t, yaw, focus, portrait) {
@@ -165,5 +197,5 @@ export function createFigure(renderer) {
     const width = p.y > 1.44 ? .156 : p.y > 1.13 ? .263 : p.y > .78 ? .341 : .58 - p.y * .32
     return Math.abs(p.x) < width
   }
-  return { person, ready, inspect, pose, hit }
+  return { person, ready, inspect, cancelInspect, pose, hit }
 }

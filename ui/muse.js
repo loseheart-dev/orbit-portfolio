@@ -1,4 +1,4 @@
-import { preview } from './posters.js'
+import { thumbnail } from './posters.js'
 
 // State for the portrait camera lives outside the gallery navigation. A drag
 // or pinch here must never turn the ring, open a work or change tour position.
@@ -10,13 +10,6 @@ export function portraitControls(redraw, exit) {
   const home = document.querySelector('#home')
   const avatar = document.querySelector('#avatar')
   let homeLabel, still, photo, stillView = 'face'
-  function portraitCover() {
-    const img = new Image()
-    preview(img, 'jianyue')
-    img.alt = ''
-    img.src = import.meta.env.BASE_URL + 'models/jianyue-cover.webp'
-    return img
-  }
   const view = { open: false, angle: 0, zoom: 1.04 }
   const pointers = new Map()
   let anchor, rotate = false
@@ -36,6 +29,7 @@ export function portraitControls(redraw, exit) {
       const closeUp = view.zoom >= .56
       const src = import.meta.env.BASE_URL + 'models/jianyue-' + (closeUp ? stillView : 'full') + '.webp'
       if (photo.getAttribute('src') === src) return
+      photo.fetchPriority = 'high'
       photo.src = src
       still.classList.toggle('full', !closeUp)
       still.setAttribute('aria-label', closeUp ? '查看全身' : '查看近景')
@@ -49,7 +43,7 @@ export function portraitControls(redraw, exit) {
     spin.hidden = true
     const name = document.createElement('strong')
     name.textContent = '见月'
-    avatar.replaceChildren(portraitCover(), name)
+    avatar.replaceChildren(thumbnail('jianyue'), name)
     host.prepend(avatar)
     still = document.createElement('button')
     still.id = 'museStill'
@@ -59,7 +53,7 @@ export function portraitControls(redraw, exit) {
     photo.draggable = false
     photo.alt = '见月，黑色公主切长发，佩戴银月与彼岸花发饰，身着绯红双拖尾礼服'
     still.setAttribute('aria-describedby', photo.id)
-    const placeholder = portraitCover()
+    const placeholder = thumbnail('jianyue')
     placeholder.style.width = 'min(100%, 1200px)'
     placeholder.style.aspectRatio = '16/9'
     photo.hidden = true
@@ -176,5 +170,5 @@ export function portraitControls(redraw, exit) {
   near.onclick = () => zoom(1.04)
   far.onclick = () => zoom(0)
   spin.onclick = () => play(!rotate)
-  return { view, portraitCover, open, hide, down, move, up, wheel, key, tick, fallback, restore3D }
+  return { view, open, hide, down, move, up, wheel, key, tick, fallback, restore3D }
 }

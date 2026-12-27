@@ -1,4 +1,5 @@
-import { preview } from './ui/posters.js'
+import { thumbnail, atlas, loadSheet, poster, entry, portrait } from './ui/posters.js'
+import { bandwidth, saveData, modelBytes } from './ui/network.js'
 import { works, wallPath } from './gallery.js'
 import { feature } from './ui/feature.js'
 import { portraitControls } from './ui/muse.js'
@@ -9,6 +10,7 @@ const body = document.body,
   menu = $('#index'),
   screenshot = $('#screenshot'),
   hint = $('#hint')
+let boot, unavailable = false
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
 const detail = feature(reduced)
 let room,
@@ -67,11 +69,30 @@ function setTour(running) {
   tour.title = running ? '暂停连续浏览' : '连续浏览'
   tour.setAttribute('aria-label', tour.title)
 }
+function homeState() {
+  if (muse.view.open) return
+  const home = $('#home')
+  home.disabled = !room && !detail.active && !unavailable && !saveData()
+  home.title = room ? (reduced ? '回到展厅中央' : '重播入场')
+    : detail.active ? '返回作品列表' : unavailable ? '重新载入三维展厅' : '进入三维展厅'
+  home.setAttribute('aria-label', home.title)
+}
 function syncMedia() {
   dirty = true
+  homeState()
   const blocked = document.hidden || menu.open
   room?.pauseReels(blocked || !!detail.active || muse.view.open)
+  if (muse.view.open && room) {
+    if (blocked) room.cancelInspect()
+    else room.inspect().then(() => { dirty = true })
+  }
   detail.setPaused(blocked)
+  if (blocked || detail.active) {
+    boot?.abort()
+    if (menu.open && !saveData()) loadSheet('small')
+  } else if (!room) {
+    startRoom()
+  }
 }
 function arrive() {
   progress = 1
@@ -103,7 +124,6 @@ function showMuse(restore = false) {
   overHost = false
   if (!restore) history.pushState({ portrait: true }, '', '#jianyue')
   muse.open(portraitAddress())
-  room?.inspect().then(() => { dirty = true })
   syncMedia()
 }
 function leaveMuse(restore = false) {
@@ -113,6 +133,7 @@ function leaveMuse(restore = false) {
     else history.replaceState(null, '', location.pathname + location.search)
   }
   muse.hide()
+  room?.cancelInspect()
   idlePointer()
   driftAfter = performance.now() + 3200
   syncMedia()
@@ -168,7 +189,10 @@ window.addEventListener('popstate', followAddress)
 window.addEventListener('hashchange', followAddress)
 function replay() {
   if (muse.view.open) return leaveMuse()
-  if (!room) return
+  if (!room) {
+    if (detail.active) return leave(true)
+    return startRoom(true)
+  }
   leave(true)
   if (reduced) {
     angle = goal = 0
@@ -182,10 +206,6 @@ function replay() {
   body.classList.add('intro')
   lastAction = performance.now()
 }
-if (reduced) {
-  $('#home').title = '回到展厅中央'
-  $('#home').setAttribute('aria-label', $('#home').title)
-}
 $('#home').onclick = replay
 $('#enter').onclick = arrive
 $('#next').onclick = () => step(1)
@@ -195,19 +215,11 @@ tour.onclick = () => {
   setTour(!touring)
   if (touring && !detail.active) step(1)
 }
-function thumbnail(work) {
-  const img = new Image()
-  preview(img, work.id)
-  img.loading = 'lazy'
-  img.src = wallPath(work.plates[0])
-  img.alt = ''
-  return img
-}
 for (const work of works) {
   const entry = document.createElement('button')
   const num = document.createElement('span')
   num.textContent = work.number
-  entry.append(num, thumbnail(work), work.name)
+  entry.append(num, thumbnail(work.id), work.name)
   entry.onclick = () => {
     setTour(false)
     select(work)
@@ -217,7 +229,7 @@ for (const work of works) {
   $('nav').append(entry)
 }
 const portraitEntry = document.createElement('button')
-portraitEntry.append(document.createElement('span'), muse.portraitCover(), '见月')
+portraitEntry.append(document.createElement('span'), thumbnail('jianyue'), '见月')
 portraitEntry.onclick = () => showMuse()
 $('nav').append(portraitEntry)
 
@@ -246,7 +258,7 @@ window.addEventListener('keydown', (e) => {
     if (detail.active) leave()
     else arrive()
   }
-  if (e.target === $('#film')) return
+  if (e.target === $('#film') || e.target === $('#quality')) return
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') step(e.key === 'ArrowRight' ? 1 : -1)
   if (e.key === 'ArrowDown' && progress < 1) arrive()
 })
@@ -414,11 +426,16 @@ screen.onclick = (e) => {
     if (detail.active?.screenshots) {
       e.preventDefault()
       detail.enlarge()
-    }
+    } else detail.playFilm(e)
   }
 }
-for (const id of ['#repo', '#profile', '#destination']) $(id).onclick = () => setTour(false)
+$('#destination').onclick = e => {
+  setTour(false)
+  detail.playFilm(e)
+}
+for (const id of ['#repo', '#profile']) $(id).onclick = () => setTour(false)
 $('#film').onpointerdown = () => setTour(false)
+$('#quality').onpointerdown = () => setTour(false)
 $('#pages').addEventListener('click', () => setTour(false))
 
 document.addEventListener('visibilitychange', () => {
@@ -453,6 +470,10 @@ function tick(now) {
   }
   angle = reduced ? goal : angle + (goal - angle) * (1 - Math.exp(-dt * (drag ? 19 : 9)))
   const follow = overHost && idle
+  // Auto-drift changes the angle every frame. Limit that slow movement only,
+  // leaving the entrance, pointer input and drag inertia at display speed.
+  if (idle && !dirty && !over && !reduced && Math.abs(throwSpeed) < .01 &&
+    Math.abs(goal - angle) < .004 && now - frameTime < 1000 / 32) return
   const changed =
     dirty ||
     drawnWork !== detail.active ||
@@ -460,7 +481,8 @@ function tick(now) {
     Math.abs(drawnAngle - angle) > 0.00001
   if (!changed) {
     if (reduced || menu.open) return
-    if (detail.active && now - lastAction > 1100 && now - frameTime < 50) return
+    // Once the camera has settled, the DOM player owns the moving image.
+    if (detail.active && now - lastAction > 1500) return
   }
   drawnAngle = angle
   drawnProgress = progress
@@ -483,16 +505,16 @@ function tick(now) {
 function renderList() {
   room = null
   arrive()
-  $('#home').disabled = true
-  if (host.classList.contains('fallback')) return
+  homeState()
   host.classList.add('fallback')
+  if (host.contains($('#avatar'))) return
   host.setAttribute('aria-label', '作品列表')
   muse.fallback(host)
   for (const work of works) {
     const button = document.createElement('button')
     const label = document.createElement('strong')
     label.textContent = work.name
-    button.append(thumbnail(work), label)
+    button.append(thumbnail(work.id), label)
     button.onclick = () => (detail.active ? leave() : select(work))
     host.append(button)
   }
@@ -508,54 +530,67 @@ function start() {
   requestAnimationFrame(tick)
 }
 
-// Keep the normal entrance on a fast connection. If the scene takes longer,
-// let the same navigation and detail views operate on the poster grid.
-async function init() {
-  const showPosters = () => {
-    renderList()
-    start()
-  }
+// Shared work links are fully usable without Three.js. Do not compete with
+// their film or images until the visitor actually returns to the gallery.
+async function startRoom(force = false) {
+  if (boot || room || detail.active || menu.open || document.hidden) return
+  if (!force && (unavailable || (saveData() && !muse.view.open))) return
+  unavailable = false
+  loadSheet('small')
+  boot = new AbortController()
+  const { signal } = boot
+  let scene
   host.setAttribute('aria-busy', 'true')
-  const timer = setTimeout(showPosters, linkedWork() || portraitAddress() ? 0 : 1200)
   try {
-    const { buildRoom } = await import('./scene/room.js')
-    const scene = buildRoom(host, reduced)
+    const [{ buildRoom }, model] = await Promise.all([import('./scene/room.js'), modelBytes(entry, signal)])
+    if (signal.aborted) return
+    scene = buildRoom(host, reduced, {
+      works, wallPath, atlas, loadSheet, poster, model, bandwidth, saveData,
+      portraitBytes: signal => modelBytes(portrait, signal),
+      redraw: () => { dirty = true },
+    })
     const canvas = host.querySelector('canvas')
-    let lost = false
-    canvas.addEventListener('webglcontextlost', () => {
-      lost = true
-      scene.pauseReels(true)
+    const lost = () => {
+      unavailable = true
+      scene.dispose()
       canvas.remove()
-      showPosters()
-    }, { once: true })
+      renderList()
+    }
     await scene.ready
-    if (lost) return
-    const upgrading = host.classList.contains('fallback')
-    if (linkedWork() || portraitAddress()) arrive()
-    else if (upgrading && !reduced && !menu.open && !host.scrollTop && !host.contains(document.activeElement)) {
+    if (signal.aborted) return
+    canvas.addEventListener('webglcontextlost', lost, { once: true })
+    // Skip the dolly if the grid has already received input.
+    const animate = !reduced && !detail.active && !muse.view.open && !menu.open &&
+      !host.scrollTop && !host.contains(document.activeElement)
+    if (animate) {
       progress = 0
       lastAction = performance.now()
       body.classList.add('intro')
     }
-    scene.render({ t: time, dt: 0.016, angle, progress, selected: detail.active, muse: muse.view })
-    muse.restore3D()
-    if (upgrading) {
-      host.replaceChildren(canvas)
-      if (!reduced) canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 380 })
-    }
     host.classList.remove('fallback')
+    scene.resize()
+    scene.render({ t: time, dt: 0.016, angle, progress, selected: detail.active, muse: muse.view, initial: true })
+    muse.restore3D()
+    host.replaceChildren(canvas)
+    if (!reduced) canvas.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 300 })
     host.setAttribute('aria-label', '环形作品墙')
     room = scene
-    if (muse.view.open) room.inspect().then(() => { dirty = true })
-    if (body.classList.contains('loading')) start()
-    else syncMedia()
+    syncMedia()
   } catch (error) {
+    if (signal.aborted) return
+    unavailable = true
     console.warn('3D 展厅不可用，使用平面索引。', error.message)
-    host.querySelector('canvas')?.remove()
-    showPosters()
+    renderList()
   } finally {
+    if (!room) {
+      scene?.dispose()
+      host.querySelector('canvas')?.remove()
+    }
+    boot = null
     host.removeAttribute('aria-busy')
-    clearTimeout(timer)
+    if (signal.aborted && !room && !unavailable && !detail.active && !menu.open && !document.hidden) startRoom()
   }
 }
-init()
+window.addEventListener('online', () => { if (unavailable && !saveData()) startRoom(true) })
+renderList()
+start()

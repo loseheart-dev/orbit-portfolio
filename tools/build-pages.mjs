@@ -1,39 +1,29 @@
-import { execFileSync } from 'node:child_process'
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { build } from 'vite'
+import { prepareGallery } from './gallery-assets.mjs'
+import { prepareMedia } from './media.mjs'
 
 process.chdir(fileURLToPath(new URL('../', import.meta.url)))
-await build()
 
-// Keep the first set of posters visible even if all image requests queue
-// behind large 3D downloads. The full-size WebPs paint over these previews.
-const covers = readdirSync('public/wall')
-  .filter(name => name.endsWith('-cover.webp'))
-  .map(name => 'wall/' + name)
-covers.push('models/jianyue-cover.webp')
-const posters = {}
-for (const file of covers) {
-  const preview = execFileSync('ffmpeg', [
-    '-nostdin', '-loglevel', 'error', '-i', 'public/' + file, '-vf', 'scale=112:-2',
-    '-frames:v', '1', '-c:v', 'libwebp', '-quality', '40', '-f', 'webp', 'pipe:1',
-  ])
-  const id = file.split('/').pop().replace('-cover.webp', '')
-  posters[id] = 'data:image/webp;base64,' + preview.toString('base64')
+// Keep the entry in the same directory as the document so import.meta.url
+// and relative lazy imports resolve identically after inlining.
+const { output } = await build({
+  build: { rolldownOptions: { output: { entryFileNames: '[name]-[hash].js' } } },
+})
+const entry = output.find(file => file.isEntry)
+if (!entry || entry.imports.length || output.some(file => file.imports?.includes(entry.fileName))) {
+  throw Error('The gallery entry must be independent of the lazy WebGL chunks')
 }
+const data = JSON.stringify(prepareGallery()).replaceAll('<', '\\u003c')
 const page = readFileSync('dist/index.html', 'utf8')
-const data = `<script type="application/json" id="posters">${JSON.stringify(posters)}</script>`
-writeFileSync('dist/index.html', page.replace('</head>', data + '</head>'))
-
-// Keep the original footage and audio intact. Only limit bitrate on the web copies.
-for (const film of ['tide-clock', 'pelican']) {
-  execFileSync('ffmpeg', [
-    '-nostdin', '-loglevel', 'error', '-y', '-i', `public/films/${film}.mp4`,
-    '-map', '0:v', '-map', '0:a?', '-c:v', 'libx264', '-threads', '5',
-    '-preset', 'fast', '-crf', '20', '-maxrate', '4600k', '-bufsize', '7200k',
-    '-pix_fmt', 'yuv420p', '-g', '60', '-c:a', 'copy', '-movflags', '+faststart',
-    `dist/films/${film}.mp4`,
-  ], { stdio: 'inherit' })
-}
+  .replace(/<link rel="stylesheet" crossorigin href="\.\/(.+?\.css)">/g,
+    (_, file) => '<style>' + readFileSync('dist/' + file, 'utf8') + '</style>')
+  .replace('<script type="module" crossorigin src="./' + entry.fileName + '"></script>', () =>
+    '<script id="gallery-assets" type="application/json">' + data + '</script>' +
+    '<script type="module">' + entry.code.replace(/<\/script/gi, '<\\/script') + '</script>')
+if (!page.includes('id="gallery-assets"') || !page.includes('<style>')) throw Error('Incomplete gallery shell')
+writeFileSync('dist/index.html', page)
+prepareMedia()
 writeFileSync('dist/CNAME', 'loseheart.site\n')
 writeFileSync('dist/.nojekyll', '')

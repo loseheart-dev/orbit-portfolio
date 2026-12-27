@@ -4,7 +4,8 @@
   "description": "基于 Three.js 的三维作品展厅",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 5197",
-    "build": "vite build",
+    "build": "node tools/build-pages.mjs",
+    "build:quick": "vite build",
     "preview": "vite preview"
   },
   "type": "module",
