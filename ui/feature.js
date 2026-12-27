@@ -1,3 +1,4 @@
+import { poster, preview } from './posters.js'
 import { works, slidePath, wallPath } from '../gallery.js'
 import { composeCover } from './motion.js'
 import './motion.css'
@@ -146,14 +147,18 @@ function unload() {
     old.load()
   }
   art.replaceChildren()
+  art.style.background = ''
 }
-function picture(key, name) {
+async function picture(key, name) {
   const img = new Image()
   img.alt = name
+  img.fetchPriority = 'high'
   img.src = slidePath(key)
-  img.onerror = () => {
-    img.onerror = null
+  try {
+    await img.decode()
+  } catch {
     img.src = wallPath(key)
+    await img.decode()
   }
   return img
 }
@@ -169,7 +174,7 @@ export function feature(reduced) {
     nextFrame = 0,
     paused = false
   const animates = () => !manual && !reduced && !paused
-  function showPlate(index, interact = false) {
+  async function showPlate(index, interact = false) {
     if (!work) return
     slide = index
     manual = interact
@@ -182,26 +187,29 @@ export function feature(reduced) {
       screen.setAttribute('aria-label', '放大' + work.name + '的' + shot.name + '截图')
       $('#visit').textContent = '放大网页'
     }
-    const img = picture(current, work.name)
+    nextFrame = Infinity
+    for (const [i, b] of Array.from(pages.children).entries()) b.setAttribute('aria-current', i === slide)
+    if (!art.firstElementChild) {
+      preview(art, work.id)
+      const small = new Image()
+      small.src = wallPath(current)
+      small.decode().then(() => {
+        if (token === revision && !art.firstElementChild) art.style.backgroundImage = 'url("' + small.src + '")'
+      }).catch(() => {})
+    }
+    // Keep the last good image throughout loading, including failed requests and rapid switches.
+    const img = await picture(current, work.name).catch(() => null)
+    if (token !== revision) return
+    nextFrame = performance.now() + (work.loop ? 1650 : 4300)
+    if (!img) return
     const frame = !reduced && current.endsWith('-cover') ? composeCover(img, work.id) : img
     const previous = art.lastElementChild
+    if (previous?.tagName === 'VIDEO') previous.pause()
     if (previous && !reduced) {
-      img
-        .decode()
-        .catch(() => {})
-        .then(() => {
-          if (token !== revision) return
-          if (previous.tagName === 'VIDEO') previous.pause()
-          art.replaceChildren(previous, frame)
-          frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 440, easing: 'ease-out' }).onfinish =
-            () => previous.remove()
-        })
-    } else {
-      art.style.backgroundImage = 'url("' + wallPath(current) + '")'
-      art.replaceChildren(frame)
-    }
-    nextFrame = performance.now() + (work.loop ? 1650 : 4300)
-    for (const [i, b] of Array.from(pages.children).entries()) b.setAttribute('aria-current', i === slide)
+      art.replaceChildren(previous, frame)
+      frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 440, easing: 'ease-out' }).onfinish =
+        () => previous.remove()
+    } else art.replaceChildren(frame)
   }
   function enlarge() {
     const shot = work?.screenshots?.[work.plates[slide]]
@@ -223,12 +231,16 @@ export function feature(reduced) {
     video.muted = video.loop = video.playsInline = true
     video.setAttribute('aria-label', work.name + '无声预览')
     video.style.opacity = '0'
-    video.onplaying = () => {
-      if (token !== revision) return
+    const reveal = () => {
+      if (token !== revision || !video.isConnected) return
       video.onplaying = null
       video.style.opacity = '1'
       video.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 470, easing: 'ease-out' })
-      art.replaceChildren(video)
+    }
+    if (video.requestVideoFrameCallback) video.requestVideoFrameCallback(reveal)
+    else video.onplaying = reveal
+    video.onerror = () => {
+      if (token === revision) video.remove()
     }
     video.src = import.meta.env.BASE_URL + 'media/' + work.loop + '-preview.mp4'
     art.append(video)
@@ -249,7 +261,13 @@ export function feature(reduced) {
   let resumeFilm = false
   function showFilm() {
     film.setAttribute('aria-label', work.name + '宣传片')
-    film.poster = slidePath(work.plates[0])
+    const token = version
+    const cover = new Image()
+    cover.src = slidePath(work.plates[0])
+    film.poster = poster(work.id) || wallPath(work.plates[0])
+    cover.decode().then(() => {
+      if (version === token && film.readyState < 2) film.poster = cover.src
+    }).catch(() => {})
     film.muted = true
     film.src = work.url
     resumeFilm = paused

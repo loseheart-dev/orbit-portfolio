@@ -1,3 +1,4 @@
+import { preview } from './ui/posters.js'
 import { works, wallPath } from './gallery.js'
 import { feature } from './ui/feature.js'
 import { portraitControls } from './ui/muse.js'
@@ -196,6 +197,7 @@ tour.onclick = () => {
 }
 function thumbnail(work) {
   const img = new Image()
+  preview(img, work.id)
   img.loading = 'lazy'
   img.src = wallPath(work.plates[0])
   img.alt = ''
@@ -214,6 +216,11 @@ for (const work of works) {
   }
   $('nav').append(entry)
 }
+const portraitEntry = document.createElement('button')
+portraitEntry.append(document.createElement('span'), muse.portraitCover(), '见月')
+portraitEntry.onclick = () => showMuse()
+$('nav').append(portraitEntry)
+
 $('#list').onclick = () => {
   idlePointer()
   setTour(false)

@@ -1,3 +1,5 @@
+import { preview } from './posters.js'
+
 // State for the portrait camera lives outside the gallery navigation. A drag
 // or pinch here must never turn the ring, open a work or change tour position.
 export function portraitControls(redraw, exit) {
@@ -8,6 +10,13 @@ export function portraitControls(redraw, exit) {
   const home = document.querySelector('#home')
   const avatar = document.querySelector('#avatar')
   let homeLabel, still, photo, stillView = 'face'
+  function portraitCover() {
+    const img = new Image()
+    preview(img, 'jianyue')
+    img.alt = ''
+    img.src = import.meta.env.BASE_URL + 'models/jianyue-cover.webp'
+    return img
+  }
   const view = { open: false, angle: 0, zoom: 1.04 }
   const pointers = new Map()
   let anchor, rotate = false
@@ -38,12 +47,9 @@ export function portraitControls(redraw, exit) {
     play(false)
     pointers.clear()
     spin.hidden = true
-    const cover = new Image()
-    cover.alt = ''
-    cover.src = import.meta.env.BASE_URL + 'models/jianyue-face.webp'
     const name = document.createElement('strong')
     name.textContent = '见月'
-    avatar.replaceChildren(cover, name)
+    avatar.replaceChildren(portraitCover(), name)
     host.prepend(avatar)
     still = document.createElement('button')
     still.id = 'museStill'
@@ -53,7 +59,15 @@ export function portraitControls(redraw, exit) {
     photo.draggable = false
     photo.alt = '见月，黑色公主切长发，佩戴银月与彼岸花发饰，身着绯红双拖尾礼服'
     still.setAttribute('aria-describedby', photo.id)
-    still.append(photo)
+    const placeholder = portraitCover()
+    placeholder.style.width = 'min(100%, 1200px)'
+    placeholder.style.aspectRatio = '16/9'
+    photo.hidden = true
+    photo.onload = () => {
+      placeholder.remove()
+      photo.hidden = false
+    }
+    still.append(placeholder, photo)
     still.onclick = () => zoom(view.zoom >= .56 ? 0 : 1.04)
     host.after(still)
     if (view.open) {
@@ -162,5 +176,5 @@ export function portraitControls(redraw, exit) {
   near.onclick = () => zoom(1.04)
   far.onclick = () => zoom(0)
   spin.onclick = () => play(!rotate)
-  return { view, open, hide, down, move, up, wheel, key, tick, fallback, restore3D }
+  return { view, portraitCover, open, hide, down, move, up, wheel, key, tick, fallback, restore3D }
 }
