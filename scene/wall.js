@@ -11,11 +11,11 @@ const byKey = new Map(works.flatMap((w) => w.plates.map((p) => [p, w])))
 
 // The central bay is curated, with the artwork continuing across the rear seam.
 const front = [
-  'bridge-run mono-cover jade-pond-v1 clock-cogs ding-tea vespers-final sky-cover',
+  'bridge-run mono-cover jade-pond-v1 clock-cogs pelican-orbit-cover vespers-final sky-cover',
   'pel27 vespers-cover churn-cover ink-cover mono-cover pelican-cover packet-ui',
   'dns-bytes-1440 blog-cover pel-1 tide-cover bridge-cover hdu-cover ink-red',
   'clock-light packet-cover ding-cover vespers sky-cover churn-stir jade-figure-minimal-v1',
-  'ink-ui sky-cover zhao-combat-after 07-poster pel13 luoshui-battlefield-gpt clock',
+  'ink-ui sky-cover zhao-combat-after pelican-orbit-brass pel13 luoshui-battlefield-gpt clock',
   'pel2 bridge-cover blog-cover ink-red churn-menu mono-cover ding-title',
 ].map((row) => row.split(' '))
 
@@ -135,7 +135,7 @@ export function createWall(scene, reduced) {
         ? group
         : group.filter((o, i) => i % 4 === 1 && !o.userData.key.endsWith('-cover'))
       const hero = group.find(
-        (o) => o.userData.key === { tide: 'clock-cogs', churn: 'churn-stir', pelican: 'pel-1' }[work.id]
+        (o) => o.userData.key === { tide: 'clock-cogs', churn: 'churn-stir', pelican: 'pel-1', 'pelican-orbit': 'pelican-orbit-brass' }[work.id]
       )
       if (hero && !targets.includes(hero)) targets.push(hero)
       video.onplaying = () => {
