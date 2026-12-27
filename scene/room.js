@@ -152,6 +152,7 @@ export function buildRoom(host, reduced, assets) {
       renderer.dispose()
     },
     avatar: figure.person,
+    refine: figure.refine,
     inspect: figure.inspect,
     cancelInspect: figure.cancelInspect,
     pauseReels: wall.pauseReels,

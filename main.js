@@ -1,4 +1,4 @@
-import { thumbnail, atlas, loadSheet, poster, entry, portrait } from './ui/posters.js'
+import { thumbnail, atlas, loadSheet, poster, opening, entry, portrait } from './ui/posters.js'
 import { bandwidth, saveData, modelBytes } from './ui/network.js'
 import { works, wallPath } from './gallery.js'
 import { feature } from './ui/feature.js'
@@ -10,7 +10,7 @@ const body = document.body,
   menu = $('#index'),
   screenshot = $('#screenshot'),
   hint = $('#hint')
-let boot, unavailable = false
+let boot, arrival, refinement, distant = false, unavailable = false
 const reduced = matchMedia('(prefers-reduced-motion:reduce)').matches
 const detail = feature(reduced)
 let room,
@@ -81,8 +81,12 @@ function syncMedia() {
   dirty = true
   homeState()
   const blocked = document.hidden || menu.open
-  room?.pauseReels(blocked || !!detail.active || muse.view.open)
-  if (muse.view.open && room) {
+  room?.pauseReels(blocked || !!detail.active || muse.view.open, !distant)
+  if (room && distant) {
+    if (blocked || detail.active) refinement?.abort()
+    else refineRoom(room)
+  }
+  if (muse.view.open && room && !distant) {
     if (blocked) room.cancelInspect()
     else room.inspect().then(() => { dirty = true })
   }
@@ -460,7 +464,7 @@ function tick(now) {
     muse.tick(dt)
     detail.tick(now)
   }
-  if (!room) return
+  if (!room || (distant && muse.view.open)) return
   if (!reduced) time += dt
   const idle = progress === 1 && !detail.active && !muse.view.open && !drag && !menu.open
   if (idle && !reduced) {
@@ -504,6 +508,8 @@ function tick(now) {
 }
 function renderList() {
   room = null
+  refinement?.abort()
+  distant = false
   arrive()
   homeState()
   host.classList.add('fallback')
@@ -517,6 +523,30 @@ function renderList() {
     button.append(thumbnail(work.id), label)
     button.onclick = () => (detail.active ? leave() : select(work))
     host.append(button)
+  }
+}
+
+// Slow links get an animated distance model during the opening shot. A
+// portrait requested before the upgrade keeps its original still in front.
+async function refineRoom(scene) {
+  if (refinement) return
+  const task = refinement = new AbortController()
+  try {
+    const bytes = await modelBytes(entry, task.signal, muse.view.open ? 'high' : 'low')
+    if (task.signal.aborted) return
+    await scene.refine(bytes, task.signal)
+    if (task.signal.aborted || scene !== room) return
+    distant = false
+    if (muse.view.open) {
+      scene.render({ t: time, dt: .016, angle, progress, muse: muse.view, initial: true })
+    }
+    muse.restore3D()
+    syncMedia()
+  } catch (error) {
+    if (!task.signal.aborted) console.warn('保留展厅远景与见月静帧。', error.message)
+  } finally {
+    refinement = null
+    if (task.signal.aborted && distant && room && !menu.open && !detail.active && !document.hidden) refineRoom(room)
   }
 }
 function start() {
@@ -542,7 +572,12 @@ async function startRoom(force = false) {
   let scene
   host.setAttribute('aria-busy', 'true')
   try {
-    const [{ buildRoom }, model] = await Promise.all([import('./scene/room.js'), modelBytes(entry, signal)])
+    // Transfers interrupted by the index must resume the same file even if
+    // the connection estimate changed while downloading the scripts.
+    arrival ??= opening && !muse.view.open && bandwidth() < 2.3 ? opening : entry
+    const [{ buildRoom }, model] = await Promise.all([
+      import('./scene/room.js'), modelBytes(arrival, signal, 'high'),
+    ])
     if (signal.aborted) return
     scene = buildRoom(host, reduced, {
       works, wallPath, atlas, loadSheet, poster, model, bandwidth, saveData,
@@ -569,8 +604,9 @@ async function startRoom(force = false) {
     }
     host.classList.remove('fallback')
     scene.resize()
-    scene.render({ t: time, dt: 0.016, angle, progress, selected: detail.active, muse: muse.view, initial: true })
-    muse.restore3D()
+    distant = !!model && arrival === opening
+    scene.render({ t: time, dt: .016, angle, progress, muse: distant ? null : muse.view, initial: true })
+    muse.restore3D(distant)
     host.replaceChildren(canvas)
     if (!reduced) canvas.animate([{ opacity: .35 }, { opacity: 1 }], { duration: 300 })
     host.setAttribute('aria-label', '环形作品墙')

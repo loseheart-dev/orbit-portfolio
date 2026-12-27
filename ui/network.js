@@ -15,8 +15,14 @@ export function bandwidth() {
   ) || performance.getEntriesByType('navigation')[0]
   if (!sample || sample.transferSize < 24000 || !sample.responseEnd) return hint
   const mbps = sample.encodedBodySize * .008 / Math.max(1, sample.responseEnd - sample.responseStart)
-  if (sample.encodedBodySize > 150000 || sample.duration < 85) return mbps
-  return Math.min(Math.max(hint, sample.duration < 600 ? 4 : 0), mbps)
+  // A navigation's duration remains zero until loadEventEnd. In particular,
+  // a cached first HTML packet says very little about a long media transfer.
+  const elapsed = sample.responseEnd - sample.startTime
+  if (sample.encodedBodySize > 150000) return mbps
+  if (link?.effectiveType === '3g') return Math.min(hint, 1.8, mbps)
+  if (elapsed < 85) return mbps
+  if (!link && sample.responseStart - sample.startTime > 500) return Math.min(1.8, mbps)
+  return Math.min(hint, mbps)
 }
 
 // A completed 206 is not a cacheable full response. Remember reassembled
@@ -33,10 +39,10 @@ async function remember(cache, url, bytes) {
   }
 }
 
-// Both filenames include the content hash. Keep only a cancelled download's
+// Filenames include the content hash. Keep only a cancelled download's
 // received prefix, and verify the HTTP range before appending any bytes.
 const partials = new Map()
-export async function modelBytes(file, signal) {
+export async function modelBytes(file, signal, priority = 'auto') {
   if (!file || !window.DecompressionStream) return null
   const saved = partials.get(file)
   partials.delete(file)
@@ -46,7 +52,7 @@ export async function modelBytes(file, signal) {
   try {
     const cache = await modelCache()
     const cached = await cache?.match(url).catch(() => null)
-    const response = cached || await fetch(url, { headers, signal, priority: 'low', cache: 'force-cache' })
+    const response = cached || await fetch(url, { headers, signal, priority, cache: 'force-cache' })
     if (!response.ok || !response.body) return null
     const parts = []
     if (response.status === 206) {

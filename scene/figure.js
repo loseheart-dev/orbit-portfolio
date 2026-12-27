@@ -139,6 +139,26 @@ export function createFigure(renderer, entry, portraitBytes) {
     hall = attach(gltf)
   })
 
+  async function refine(bytes, signal) {
+    const gltf = bytes ? await loader.parseAsync(bytes, '') : await loader.loadAsync(path('jianyue-entry'))
+    if (signal.aborted) return
+    const previous = hall
+    hall = attach(gltf)
+    person.remove(previous.root)
+    const materials = new Set(), skeletons = new Set()
+    previous.root.traverse(o => {
+      if (!o.isMesh) return
+      o.geometry.dispose()
+      materials.add(o.material)
+      if (o.skeleton) skeletons.add(o.skeleton)
+    })
+    for (const skeleton of skeletons) skeleton.dispose()
+    for (const material of materials) {
+      material.map?.dispose()
+      material.dispose()
+    }
+  }
+
   async function inspect() {
     if (close || inspection) return
     const task = inspection = new AbortController()
@@ -197,5 +217,5 @@ export function createFigure(renderer, entry, portraitBytes) {
     const width = p.y > 1.44 ? .156 : p.y > 1.13 ? .263 : p.y > .78 ? .341 : .58 - p.y * .32
     return Math.abs(p.x) < width
   }
-  return { person, ready, inspect, cancelInspect, pose, hit }
+  return { person, ready, refine, inspect, cancelInspect, pose, hit }
 }

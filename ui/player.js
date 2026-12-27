@@ -2,10 +2,13 @@ import { wallPath } from '../gallery.js'
 import { bandwidth, saveData } from './network.js'
 import { optimized, poster } from './posters.js'
 
-const labels = { light: '流畅', standard: '高清', original: '原画' }
+const labels = { economy: '省流', light: '流畅', standard: '高清', original: '原画' }
 
 function automatic(work) {
   const mbps = bandwidth()
+  const longTrip = navigator.connection?.effectiveType === '3g' &&
+    (navigator.connection.rtt >= 350 || performance.getEntriesByType('navigation')[0]?.responseStart > 500)
+  if (mbps < .6 || (mbps <= 1.8 && longTrip)) return 'economy'
   if (mbps < 2.3) return 'light'
   // The 60 fps bicycle film peaks much higher than the screen recording.
   const threshold = work.film === 'pelican-orbit' ? 13 : work.film === 'ding' ? 6 : 8
@@ -13,13 +16,14 @@ function automatic(work) {
 }
 
 export function filmPlayer(video, quality, retry) {
-  let work, level, timer, position, cover, resume, playing
+  let work, level, timer, position, cover, resume, playing, lastStall
   const tried = new Set()
 
   function load(next, play) {
     clearTimeout(timer)
     tried.add(next)
     level = next
+    lastStall = 0
     quality.options[0].textContent = quality.value === 'auto' ? '自动 · ' + labels[level] : '自动'
     retry.hidden = true
     playing = play
@@ -40,12 +44,16 @@ export function filmPlayer(video, quality, retry) {
 
   function watchBuffer() {
     clearTimeout(timer)
-    if (!work || !optimized || level === 'light' || quality.value !== 'auto') return
+    if (!work || !optimized || level === 'economy' || quality.value !== 'auto') return
+    const now = performance.now()
+    const repeated = lastStall && now - lastStall < 10000
+    if (video.currentTime > .1 && !video.seeking) lastStall = now
     timer = setTimeout(() => {
       if (video.paused || video.seeking || video.readyState >= 3) return
-      const lower = level === 'original' && bandwidth() > 2.3 ? 'standard' : 'light'
+      const lower = level === 'light' ? 'economy'
+        : level === 'original' && bandwidth() > 2.3 ? 'standard' : 'light'
       if (!tried.has(lower)) change(lower)
-    }, 4500)
+    }, repeated ? 850 : video.currentTime > .1 ? 2400 : 4500)
   }
   video.onwaiting = watchBuffer
   video.onplay = () => { playing = true }
@@ -56,7 +64,7 @@ export function filmPlayer(video, quality, retry) {
   }
   video.onerror = () => {
     if (!work || !video.hasAttribute('src')) return
-    const fallback = optimized && ['light', 'standard', 'original'].find(key => !tried.has(key))
+    const fallback = optimized && ['light', 'economy', 'standard', 'original'].find(key => !tried.has(key))
     if (fallback) {
       quality.value = 'auto'
       change(fallback, playing && !document.hidden)

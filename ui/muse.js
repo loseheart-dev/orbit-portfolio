@@ -1,4 +1,5 @@
-import { thumbnail } from './posters.js'
+import { optimized, thumbnail } from './posters.js'
+import { bandwidth } from './network.js'
 
 // State for the portrait camera lives outside the gallery navigation. A drag
 // or pinch here must never turn the ring, open a work or change tour position.
@@ -27,10 +28,17 @@ export function portraitControls(redraw, exit) {
     far.setAttribute('aria-pressed', view.zoom < .56)
     if (still) {
       const closeUp = view.zoom >= .56
-      const src = import.meta.env.BASE_URL + 'models/jianyue-' + (closeUp ? stillView : 'full') + '.webp'
-      if (photo.getAttribute('src') === src) return
+      const file = 'jianyue-' + (closeUp ? stillView : 'full') + '.webp'
+      if (photo.dataset.file === file) return
+      photo.dataset.file = file
+      const original = import.meta.env.BASE_URL + 'models/' + file
+      const compact = optimized && bandwidth() < 2.3
       photo.fetchPriority = 'high'
-      photo.src = src
+      photo.onerror = compact ? () => {
+        photo.onerror = null
+        photo.src = original
+      } : null
+      photo.src = compact ? import.meta.env.BASE_URL + 'compact/' + file : original
       still.classList.toggle('full', !closeUp)
       still.setAttribute('aria-label', closeUp ? '查看全身' : '查看近景')
     }
@@ -45,6 +53,7 @@ export function portraitControls(redraw, exit) {
     name.textContent = '见月'
     avatar.replaceChildren(thumbnail('jianyue'), name)
     host.prepend(avatar)
+    still?.remove()
     still = document.createElement('button')
     still.id = 'museStill'
     still.type = 'button'
@@ -58,6 +67,7 @@ export function portraitControls(redraw, exit) {
     placeholder.style.aspectRatio = '16/9'
     photo.hidden = true
     photo.onload = () => {
+      if (!still) return
       placeholder.remove()
       photo.hidden = false
     }
@@ -69,13 +79,17 @@ export function portraitControls(redraw, exit) {
       zoom(view.zoom)
     }
   }
-  function restore3D() {
+  function restore3D(keepPortrait = false) {
     if (!still) return
-    still.remove()
-    still = photo = null
+    if (!keepPortrait) {
+      photo.onload = photo.onerror = null
+      photo.removeAttribute('src')
+      still.remove()
+      still = photo = null
+    }
     avatar.textContent = '查看见月'
     document.querySelector('#study').before(avatar)
-    spin.hidden = false
+    spin.hidden = keepPortrait
     home.disabled = false
   }
   function open(side = 'face') {

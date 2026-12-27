@@ -4,6 +4,7 @@ const bundle = JSON.parse(document.getElementById('gallery-assets')?.textContent
 export const optimized = !!bundle.wall
 export const poster = id => bundle.posters?.[id]
 export const atlas = bundle.wall
+export const opening = bundle.opening
 export const entry = bundle.entry
 export const portrait = matchMedia('(pointer: coarse), (max-width: 720px)').matches || navigator.deviceMemory <= 4
   ? bundle.mobile : bundle.portrait

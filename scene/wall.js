@@ -191,13 +191,13 @@ export function createWall(scene, reduced, assets) {
       reel.video = reel.mat = null
     }
   }
-  function pauseReels(value) {
+  function pauseReels(value, refine = true) {
     paused = value
     if (paused) {
       refinement?.abort()
       refinement = null
       for (const reel of reels) stop(reel)
-    } else if (atlas && !refinement && !saveData()) {
+    } else if (refine && atlas && !refinement && !saveData()) {
       refinement = new AbortController()
       loadSheet('large', refinement.signal).then(applySheet)
     }

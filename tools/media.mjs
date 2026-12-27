@@ -29,7 +29,7 @@ function variant(input, output, width, fps, crf, kbps, audio) {
     // Reducing interleave entries and frame reordering shrinks the long
     // screen recording's MP4 index, which must arrive before frame one.
     ...(input === 'films/ding.mp4' ? ['-bf', '0', '-chunk_duration', '500000'] : []),
-    ...(input === 'films/ding.mp4' && audio === 64 ? ['-ar', '32000'] : []),
+    ...(audio === 48 || (input === 'films/ding.mp4' && audio === 64) ? ['-ar', '32000'] : []),
     ...(audio ? ['-map', '0:a:0?', '-c:a', 'aac', '-b:a', audio + 'k'] : ['-an']),
   ])
 }
@@ -43,6 +43,7 @@ export function prepareMedia() {
         '-bufsize', '7200k', '-g', '60', '-c:a', 'copy'])
     }
     const fps = film === 'tide-clock' ? 24 : 30
+    variant(src, 'films/' + film + '-economy.mp4', 512, film === 'ding' ? 16 : 20, 25, film === 'ding' ? 215 : 164, 48)
     variant(src, 'films/' + film + '-light.mp4', 640, film === 'ding' ? 20 : 24, 24, film === 'ding' ? 330 : 270, 64)
     variant(src, 'films/' + film + '-standard.mp4', 1280, fps, 21, 1550, 112)
   }

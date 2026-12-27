@@ -73,14 +73,19 @@ export function prepareGallery() {
 
   // The host doesn't negotiate compression for GLB. Keep regular GLB URLs
   // available to browsers without streaming decompression.
+  const opening = asset('opening', 'bin', gzipSync(readFileSync('public/models/jianyue-opening.glb'), { level: 9 }))
   const entry = asset('entry', 'bin', gzipSync(readFileSync('public/models/jianyue-entry.glb'), { level: 9 }))
   const high = readFileSync('public/models/jianyue.glb')
   const portrait = asset('portrait', 'bin', gzipSync(high, { level: 9 }))
   const mobile = asset('mobile', 'bin', gzipSync(compactPortrait(high), { level: 9 }))
   mkdirSync('dist/compact', { recursive: true })
+  for (const angle of ['face', 'left', 'right', 'full']) {
+    const file = 'jianyue-' + angle + '.webp'
+    writeFileSync('dist/compact/' + file, webp('public/models/' + file, 608, 83))
+  }
   for (const file of readdirSync('public/media').filter(file => file.endsWith('.webp'))) {
     if (file.startsWith('hdu-') && file !== 'hdu-cover.webp') continue
     writeFileSync('dist/compact/' + file, webp('public/media/' + file, 768, 77))
   }
-  return { posters, wall, entry, portrait, mobile }
+  return { posters, wall, opening, entry, portrait, mobile }
 }
