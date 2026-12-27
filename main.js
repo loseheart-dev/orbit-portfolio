@@ -78,8 +78,20 @@ function arrive() {
   body.classList.remove('intro')
   driftAfter = performance.now() + 2500
 }
+// Keep links shared before the character received her name.
+const portraitViews = {
+  '#muse': 'face',
+  '#jianyue': 'face',
+  '#jianyue/left': 'left',
+  '#jianyue/right': 'right',
+}
+const portraitAddress = () => portraitViews[location.hash]
 function showMuse(restore = false) {
-  if (body.classList.contains('loading') || muse.view.open) return
+  if (body.classList.contains('loading')) return
+  if (muse.view.open) {
+    if (restore) muse.open(portraitAddress())
+    return
+  }
   if (detail.active) leave(true, true)
   if (menu.open) menu.close()
   setTour(false)
@@ -89,9 +101,9 @@ function showMuse(restore = false) {
   goal = angle
   throwSpeed = 0
   overHost = false
-  if (!restore) history.pushState({ portrait: true }, '', '#muse')
-  document.title = 'Muse — 三维作品展厅'
-  muse.open()
+  if (!restore) history.pushState({ portrait: true }, '', '#jianyue')
+  document.title = '见月 — 三维作品展厅'
+  muse.open(portraitAddress())
   room?.inspect().then(() => { dirty = true })
   syncMedia()
 }
@@ -148,7 +160,7 @@ function leave(now = false, restore = false) {
   syncMedia()
 }
 function followAddress() {
-  if (location.hash === '#muse') return showMuse(true)
+  if (portraitAddress()) return showMuse(true)
   if (muse.view.open) leaveMuse(true)
   const target = linkedWork()
   if (target === detail.active) return
@@ -321,7 +333,7 @@ host.onpointermove = (e) => {
   if (!tile) return idlePointer()
   over = tile
   host.style.cursor = 'pointer'
-  hint.textContent = tile === room.avatar ? '查看 Muse' : tile.userData.work.name
+  hint.textContent = tile === room.avatar ? '查看见月' : tile.userData.work.name
   hint.style.transform =
     'translate(' +
     Math.min(innerWidth - hint.offsetWidth - 14, x + 15) +
@@ -495,7 +507,7 @@ async function init() {
         },
         { once: true }
       )
-      if (linkedWork() || location.hash === '#muse') arrive()
+      if (linkedWork() || portraitAddress()) arrive()
       room.render({ t: 0, dt: 0.016, angle: 0, progress })
     }
   } catch (error) {
@@ -506,7 +518,7 @@ async function init() {
   driftAfter = lastTime + 2600
   body.classList.remove('loading')
   if (reduced) arrive()
-  if (linkedWork() || location.hash === '#muse') followAddress()
+  if (linkedWork() || portraitAddress()) followAddress()
   else syncMedia()
   requestAnimationFrame(tick)
 }

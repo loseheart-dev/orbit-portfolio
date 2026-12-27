@@ -1051,25 +1051,22 @@ body > #avatar:focus-visible {
   overflow: hidden;
   scale: none;
   outline-offset: -4px;
-}
-#museStill::before {
-  content: '';
-  position: absolute;
-  inset: -14%;
-  background: var(--image) center / cover;
-  filter: blur(7vmax) saturate(.6) brightness(.72);
+  background:
+    radial-gradient(ellipse 53vh 52vh at calc(50% - 26vh) 58%, #5a2b44, transparent),
+    radial-gradient(ellipse 68vh 67vh at calc(50% + 18vh) 35%, #465981, transparent),
+    #090915;
 }
 #musePrint {
   flex: none;
   height: min(100dvh, 152vw);
-  mask-image: linear-gradient(90deg, transparent, black 18%, black 82%, transparent),
-    linear-gradient(transparent, black 8%, black 91%, transparent);
+  mask-image: radial-gradient(ellipse 50% 76%, black 66%, transparent),
+    linear-gradient(transparent, black 7%, black 89%, transparent);
   mask-composite: intersect;
 }
 #museStill.full #musePrint {
   height: min(100dvh, 178vw);
-  mask-image: linear-gradient(90deg, transparent, black 23%, black 77%, transparent),
-    linear-gradient(transparent, black 5%, black 96%, transparent);
+  mask-image: radial-gradient(ellipse 52% 93%, black 69%, transparent),
+    linear-gradient(transparent, black 7%, black 93%, transparent);
   mask-composite: intersect;
 }
 body:is(.portrait,.detail,.intro,.loading) > #avatar,
@@ -1097,8 +1094,8 @@ body:not(.portrait) #study,
 }
 #study h2 {
   margin: 0 auto 0 0;
-  font: 400 clamp(46px,7.3vw,105px)/1 var(--serif);
-  letter-spacing: -.06em;
+  font: 400 clamp(39px,5.8vw,86px)/1 var(--serif);
+  letter-spacing: .065em;
   text-shadow: 0 1px 20px #03112470;
 }
 #framing,

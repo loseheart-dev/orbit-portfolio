@@ -90,7 +90,8 @@ export function buildRoom(host, reduced = false) {
     // Follow a continuous arc around her feet. Pull focus as the camera
     // passes the shoulder, then finish the dolly with a longer portrait lens.
     const looking = !!muse?.open
-    const initialBearing = Math.PI - .205
+    const initialBearing = Math.PI
+    if (looking && !wasOpen && !approach) orbit = muse.angle
     // Freeze the bearing at release. Even after several full rotations,
     // the return arc must be the shortest path back to the original bay.
     if (wasOpen && !looking) {
@@ -123,17 +124,22 @@ export function buildRoom(host, reduced = false) {
     const aim = lerp(.33, 2.34, smoothstep(progress, .26, .97)) +
       1.65 * Math.sin(s * Math.PI) + y * .065 * s + focus * .14
     const azimuth = arc + swing * (looking ? initialBearing + orbit : returning)
-    const full = .90 + .015 * portrait
-    const offset = lerp(aim, full, smoothstep(approach, 0, .54)) + push * (.574 - .042 * portrait)
-    const camY = lerp(height, 1.14, study) + push * .48
-    const distance = lerp(z, 3.22 + .37 * portrait, study) - push * (1.66 - .02 * portrait)
-    camera.position.set(distance * Math.sin(azimuth) + dx * (1-study), camY, distance * Math.cos(azimuth))
+    // The two trains sweep past the heels by 46 cm. Center the full
+    // orbit just behind the feet and fit the hem even on narrow phones.
+    const framing = push / 1.04
+    const full = .79 - .061 * portrait
+    const offset = lerp(aim, full, smoothstep(approach, 0, .54)) + framing * (1.497 - .027 * portrait - full)
+    const camY = lerp(height, 1.05, study) + framing * .59
+    const retreat = Math.max(3.62, 2.22 / Math.max(camera.aspect, .29))
+    const distance = lerp(z, retreat, study) - framing * (retreat - 1.49 - .386 * portrait)
+    const center = (.117 + .087 * portrait) * (study - Math.min(1, framing))
+    camera.position.set(distance * Math.sin(azimuth) + dx * (1-study), camY, distance * Math.cos(azimuth) + center)
     camera.rotation.set(Math.atan2(offset - camY, distance), azimuth + dx * .12 * (1-study), -.008 * turn * s, 'YXZ')
     wall.move(wallAngle, velocity, hover, focus, dt)
     figure.pose(t, x + 0.12 * turn - 0.67 * focus * portrait, focus, study)
     stageFX.illuminate(t, s, focus, tint, study)
     if (push < .55) stageFX.reflect(renderer, camera, t, s, focus, tint, reduced)
-    draw(smoothstep(approach, .04, .78), push)
+    draw(smoothstep(approach, .04, .78), push, t, azimuth)
   }
   return {
     ready: Promise.all([wall.ready, figure.ready]),

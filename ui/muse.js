@@ -7,7 +7,7 @@ export function portraitControls(redraw, exit) {
   const close = document.querySelector('#exitMuse')
   const home = document.querySelector('#home')
   const avatar = document.querySelector('#avatar')
-  let homeLabel, still, photo
+  let homeLabel, still, photo, stillView = 'face'
   const view = { open: false, angle: 0, zoom: 1.04 }
   const pointers = new Map()
   let anchor, rotate = false
@@ -25,11 +25,10 @@ export function portraitControls(redraw, exit) {
     far.setAttribute('aria-pressed', view.zoom < .56)
     if (still) {
       const closeUp = view.zoom >= .56
-      const src = import.meta.env.BASE_URL + (closeUp ? 'models/muse-face.webp' : 'models/muse-full.webp')
+      const src = import.meta.env.BASE_URL + 'models/jianyue-' + (closeUp ? stillView : 'full') + '.webp'
       if (photo.getAttribute('src') === src) return
       photo.src = src
       still.classList.toggle('full', !closeUp)
-      still.style.setProperty('--image', 'url(' + src + ')')
       still.setAttribute('aria-label', closeUp ? '查看全身' : '查看近景')
     }
     redraw()
@@ -41,9 +40,9 @@ export function portraitControls(redraw, exit) {
     spin.hidden = true
     const cover = new Image()
     cover.alt = ''
-    cover.src = import.meta.env.BASE_URL + 'models/muse-face.webp'
+    cover.src = import.meta.env.BASE_URL + 'models/jianyue-face.webp'
     const name = document.createElement('strong')
-    name.textContent = 'Muse'
+    name.textContent = '见月'
     avatar.replaceChildren(cover, name)
     host.prepend(avatar)
     still = document.createElement('button')
@@ -52,7 +51,7 @@ export function portraitControls(redraw, exit) {
     photo = new Image()
     photo.id = 'musePrint'
     photo.draggable = false
-    photo.alt = 'Muse，黑色公主切长发，佩戴银色新月耳坠，身着斜领长裙'
+    photo.alt = '见月，黑色公主切长发，佩戴银月与彼岸花发饰，身着绯红双拖尾礼服'
     still.setAttribute('aria-describedby', photo.id)
     still.append(photo)
     still.onclick = () => zoom(view.zoom >= .56 ? 0 : 1.04)
@@ -62,10 +61,17 @@ export function portraitControls(redraw, exit) {
       zoom(view.zoom)
     }
   }
-  function open() {
-    view.open = true
-    view.angle = 0
+  function open(side = 'face') {
+    // The gallery starts behind her. Enter along the nearest quarter-turn
+    // for either profile, including when switching links mid-orbit.
+    const target = side === 'right' ? Math.PI / 2 : side === 'left' ? -Math.PI / 2 : 0
+    const from = view.open ? view.angle : -Math.PI
+    view.angle = from + Math.atan2(Math.sin(target - from), Math.cos(target - from))
+    stillView = side
+    play(false)
     zoom(1.04)
+    if (view.open) return
+    view.open = true
     const keyboard = document.activeElement === avatar
     home.disabled = false
     homeLabel = home.title
@@ -131,7 +137,7 @@ export function portraitControls(redraw, exit) {
     if (e.key === 'Escape') exit()
     if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
       play(false)
-      view.angle += e.key === 'ArrowLeft' ? -.4 : .4
+      view.angle += (e.key === 'ArrowLeft' ? -1 : 1) * Math.PI / 8
     }
     if (e.key === 'ArrowUp' || e.key === '+') zoom(view.zoom + .16)
     if (e.key === 'ArrowDown' || e.key === '-') zoom(view.zoom - .16)
