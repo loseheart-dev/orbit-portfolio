@@ -1,0 +1,10 @@
+CHURN 网页复刻 · 本地交互预览
+
+参照作品为 Scrolltide 的 CHURN，由 @amananimates 在 X 上展示。
+https://x.com/amananimates/status/2130557239794794876
+https://www.scrolltide.co/templates/churn
+
+此版本以演示视频中可见的画面和动作为依据，使用 React、Vite、Lenis 和自绘矢量字形实现。杯子、糖浆和配料图层取自该演示的画面。复刻版本不包含原模板源码。当前没有确认原作品图像、标识、文案和品牌的公开分发或商业使用授权。对外发布前请取得授权或换为自有素材。字体及运行库许可见 licenses。
+
+将 dist/index.html 用浏览器打开即可体验。购物袋只保存在本机，订阅表单只展示交互，均不会创建真实订单或发送邮件。
+开发使用 npm ci 后运行 npm run dev。使用 npm run build 构建，npm test 通过本机 Chrome 验证。原片误差检查只在同级 reference 目录存在相应帧时执行。
