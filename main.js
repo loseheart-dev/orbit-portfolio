@@ -143,7 +143,7 @@ function leaveMuse(restore = false) {
   syncMedia()
 }
 $('#avatar').onclick = () => showMuse()
-function select(work, tile = null, direction = 1, restore = false) {
+function select(work, tile = null, source = 'click', direction = 1) {
   if (muse.view.open) leaveMuse(true)
   lastAction = performance.now()
   resetTourClock()
@@ -153,18 +153,18 @@ function select(work, tile = null, direction = 1, restore = false) {
   goal = angle
   throwSpeed = 0
   idlePointer()
-  if (!restore) {
+  if (source !== 'history') {
     if (detail.active) history.replaceState(history.state, '', '#' + work.id)
     else history.pushState({ gallery: true }, '', '#' + work.id)
   }
-  detail.open(work, points, tile?.userData.key, direction)
+  detail.open(work, points, tile?.userData.key, direction, source)
   for (const [i, b] of Array.from($('nav').children).entries())
     b.setAttribute('aria-current', work.index === i)
   syncMedia()
 }
 function step(d) {
   const next = detail.active ? detail.active.index + d : d > 0 ? 0 : works.length - 1
-  select(works[modulo(next)], null, d)
+  select(works[modulo(next)], null, 'browse', d)
 }
 function leave(now = false, restore = false) {
   setTour(false)
@@ -186,7 +186,7 @@ function followAddress() {
   const target = linkedWork()
   if (target === detail.active) return
   setTour(false)
-  if (target) select(target, null, 1, true)
+  if (target) select(target, null, 'history')
   else if (detail.active) leave(false, true)
 }
 window.addEventListener('popstate', followAddress)
@@ -227,7 +227,7 @@ for (const work of works) {
   entry.onclick = () => {
     setTour(false)
     select(work)
-    const target = work.inlineFilm ? '#film' : work.url || work.screenshots ? '#screen' : '#close'
+    const target = work.film ? '#film' : work.url || work.screenshots ? '#screen' : '#close'
     $(target).focus({ preventScroll: true })
   }
   $('nav').append(entry)

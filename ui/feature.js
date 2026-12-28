@@ -292,10 +292,8 @@ export function feature(reduced) {
     playerBox.hidden = false
     pages.replaceChildren()
     player.open(work, paused, requested)
-    if (requested) {
-      link.replaceChildren(actionSymbol(work), '打开原片')
-      film.focus({ preventScroll: true })
-    }
+    if (work.action) link.replaceChildren(actionSymbol(work), '打开原片')
+    if (requested) film.focus({ preventScroll: true })
   }
   function playFilm(event) {
     // Modified clicks and the original-file link keep native link behaviour.
@@ -303,7 +301,7 @@ export function feature(reduced) {
     event.preventDefault()
     showFilm(true)
   }
-  function open(item, pointList = null, key = null, direction = 1) {
+  function open(item, pointList, key, direction, source) {
     const switching = !!work
     stopFlight()
     const token = version
@@ -317,9 +315,13 @@ export function feature(reduced) {
     body.classList.add('detail')
     unload()
     pages.replaceChildren()
-    playerBox.hidden = !work.inlineFilm
-    screen.hidden = !!work.inlineFilm
-    if (!work.inlineFilm && (!work.film || reduced) && work.plates.length > 1) {
+    // Menu close events arrive later. Start the selected film in the click
+    // handler while the browser still grants user-initiated playback.
+    paused = document.hidden
+    const fullFilm = !!work.film && (source !== 'browse' || work.inlineFilm)
+    playerBox.hidden = !fullFilm
+    screen.hidden = fullFilm
+    if (!fullFilm && (!work.film || reduced) && work.plates.length > 1) {
       for (let i = 0; i < work.plates.length; i++) {
         const b = document.createElement('button')
         b.type = 'button'
@@ -329,7 +331,7 @@ export function feature(reduced) {
       }
     }
     const initial = Math.max(0, work.plates.indexOf(key))
-    if (work.inlineFilm) showFilm()
+    if (fullFilm) showFilm(source === 'click')
     else showPlate(initial)
     if (!reduced) {
       const rect = panel.getBoundingClientRect()

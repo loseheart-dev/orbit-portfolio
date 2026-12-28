@@ -20,7 +20,7 @@ export function filmPlayer(video, quality, retry) {
   let work, level, timer, position, cover, resume, playing, lastStall
   const tried = new Set()
   const control = quality.closest('label')
-  let preference = 'auto'
+  let preference = 'auto', attempt = 0
   const controls = bindControls(video)
 
   function updateLabel() {
@@ -39,7 +39,24 @@ export function filmPlayer(video, quality, retry) {
     }
   }
 
+  async function start() {
+    const token = ++attempt
+    try {
+      await video.play()
+    } catch (error) {
+      if (token !== attempt || error.name !== 'NotAllowedError' || document.hidden) return
+      // An audio policy can reject the initial play even after a click.
+      // Keep the same source and position for the muted retry.
+      if (!video.muted) {
+        video.muted = true
+        return start()
+      }
+      retry.hidden = false
+    }
+  }
+
   function load(next, play) {
+    attempt++
     clearTimeout(timer)
     tried.add(next)
     level = next
@@ -54,7 +71,7 @@ export function filmPlayer(video, quality, retry) {
     video.onloadedmetadata = () => {
       if (position > 0) video.currentTime = Math.min(position, video.duration)
     }
-    if (play) video.play().catch(() => {})
+    if (play) start()
     else if (position > 0) video.load()
   }
 
@@ -78,7 +95,10 @@ export function filmPlayer(video, quality, retry) {
   }
   video.onwaiting = watchBuffer
   video.onplay = () => { playing = true }
-  video.onplaying = () => clearTimeout(timer)
+  video.onplaying = () => {
+    clearTimeout(timer)
+    retry.hidden = true
+  }
   video.onpause = () => {
     if (video.paused && !video.error) playing = false
     clearTimeout(timer)
@@ -121,6 +141,7 @@ export function filmPlayer(video, quality, retry) {
   function close() {
     control.hidden = true
     if (!work) return
+    attempt++
     controls.close()
     work = null
     clearTimeout(timer)
@@ -135,9 +156,10 @@ export function filmPlayer(video, quality, retry) {
   }
   function setPaused(paused) {
     if (paused) {
+      attempt++
       resume = !video.paused
       video.pause()
-    } else if (resume) video.play().catch(() => {})
+    } else if (resume) start()
   }
   return { open, close, setPaused }
 }
