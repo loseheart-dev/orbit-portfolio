@@ -20,6 +20,7 @@ const playerBox = $('#player'),
   repo = $('#repo'),
   screenshot = $('#screenshot')
 const paths = {
+  model: 'M12 2 3 7v10l9 5 9-5V7L12 2ZM3 7l9 5 9-5m-9 5v10',
   external: 'M14 4h6v6m0-6L10 14M10 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-4',
   play: 'M9 5.5v13l10-6.5z',
   game: 'M7 6h10q3 0 4 5l1 5q0 5-4 2l-3-3H9l-3 3q-4 3-4-2l1-5q1-5 4-5ZM6 11h4M8 9v4m7-1h.1m2.9-2h.1',
@@ -28,11 +29,13 @@ const paths = {
 function actionSymbol(work) {
   const name = work.film
     ? 'play'
-    : work.id === 'blog'
-      ? 'book'
-      : ['bridge', 'vespers', 'ink'].includes(work.id)
-        ? 'game'
-        : 'external'
+    : work.id === 'jianyue'
+      ? 'model'
+      : work.id === 'blog'
+        ? 'book'
+        : ['bridge', 'vespers', 'ink'].includes(work.id)
+          ? 'game'
+          : 'external'
   const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   const line = document.createElementNS(svg.namespaceURI, 'path')
   svg.setAttribute('viewBox', '0 0 24 24')
@@ -42,13 +45,15 @@ function actionSymbol(work) {
   return svg
 }
 function updateLinks(work) {
+  const internal = work?.url?.startsWith('#')
   for (const el of [link, screen]) {
+    el.target = internal ? '_self' : '_blank'
     if (work?.url && !work.inlineFilm && (el === screen || !work.repoOnly)) el.href = work.url
     else el.removeAttribute('href')
   }
   screen.removeAttribute('aria-haspopup')
   link.replaceChildren()
-  $('#visit').textContent = work?.action || ''
+  $('#visit').textContent = internal ? '' : work?.action || ''
   if (work?.action) link.append(actionSymbol(work), work.action)
   repo.hidden = !work?.github
   if (work?.github) {

@@ -168,8 +168,19 @@ export const works = [
     action: '进入庭院',
     plates: ['vespers', 'vespers-final', 'vespers-glow', 'vespers-ui'],
   },
+  {
+    id: 'jianyue',
+    hash: '#jianyue/art',
+    name: '见月',
+    type: '原画与建模',
+    color: '#e5a6c2',
+    url: '#jianyue',
+    action: '查看模型',
+    plates: [],
+  },
 ].map((work, index) => ({
   ...work,
+  hash: work.hash || '#' + work.id,
   index,
   number: String(index + 1).padStart(2, '0'),
   plates: [work.id + '-cover', ...work.plates],
@@ -177,4 +188,5 @@ export const works = [
   url: work.repoOnly ? profile + '/' + work.repo : work.film ? import.meta.env.BASE_URL + 'films/' + work.film + '.mp4' : work.url,
 }))
 export const slidePath = (key) => import.meta.env.BASE_URL + 'media/' + key + '.webp'
-export const wallPath = (key) => import.meta.env.BASE_URL + 'wall/' + key + '.webp'
+export const wallPath = (key) =>
+  import.meta.env.BASE_URL + (key === 'jianyue-cover' ? 'models/' : 'wall/') + key + '.webp'

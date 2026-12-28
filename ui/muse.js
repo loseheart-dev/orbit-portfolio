@@ -49,10 +49,6 @@ export function portraitControls(redraw, exit) {
     play(false)
     pointers.clear()
     spin.hidden = true
-    const name = document.createElement('strong')
-    name.textContent = '见月'
-    avatar.replaceChildren(thumbnail('jianyue'), name)
-    host.prepend(avatar)
     still?.remove()
     still = document.createElement('button')
     still.id = 'museStill'
@@ -87,8 +83,6 @@ export function portraitControls(redraw, exit) {
       still.remove()
       still = photo = null
     }
-    avatar.textContent = '查看见月'
-    document.querySelector('#study').before(avatar)
     spin.hidden = keepPortrait
     home.disabled = false
   }

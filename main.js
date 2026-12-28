@@ -43,7 +43,7 @@ let frameTime = 0,
 const muse = portraitControls(() => { dirty = true }, () => leaveMuse())
 const tour = $('#tour')
 const modulo = (n) => ((n % works.length) + works.length) % works.length
-const linkedWork = () => works.find((work) => work.id === location.hash.slice(1))
+const linkedWork = () => works.find((work) => work.hash === location.hash)
 const stepDuration = 6500
 
 function resetTourClock() {
@@ -154,8 +154,8 @@ function select(work, tile = null, source = 'click', direction = 1) {
   throwSpeed = 0
   idlePointer()
   if (source !== 'history') {
-    if (detail.active) history.replaceState(history.state, '', '#' + work.id)
-    else history.pushState({ gallery: true }, '', '#' + work.id)
+    if (detail.active) history.replaceState(history.state, '', work.hash)
+    else history.pushState({ gallery: true }, '', work.hash)
   }
   detail.open(work, points, tile?.userData.key, direction, source)
   for (const [i, b] of Array.from($('nav').children).entries())
@@ -232,10 +232,6 @@ for (const work of works) {
   }
   $('nav').append(entry)
 }
-const portraitEntry = document.createElement('button')
-portraitEntry.append(document.createElement('span'), thumbnail('jianyue'), '见月')
-portraitEntry.onclick = () => showMuse()
-$('nav').append(portraitEntry)
 
 $('#list').onclick = () => {
   idlePointer()
@@ -514,7 +510,7 @@ function renderList() {
   arrive()
   homeState()
   host.classList.add('fallback')
-  if (host.contains($('#avatar'))) return
+  if (host.querySelector('button')) return
   host.setAttribute('aria-label', '作品列表')
   muse.fallback(host)
   for (const work of works) {

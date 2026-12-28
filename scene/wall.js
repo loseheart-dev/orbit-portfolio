@@ -11,8 +11,8 @@ const columns = 18,
 // The central bay is curated, with the artwork continuing across the rear seam.
 const front = [
   'bridge-run mono-cover jade-pond-v1 clock-cogs pelican-orbit-cover vespers-final sky-cover',
-  'pel27 vespers-cover churn-cover ink-cover mono-cover pelican-cover packet-ui',
-  'dns-bytes-1440 blog-cover pel-1 tide-cover bridge-cover hdu-cover ink-red',
+  'pel27 vespers-cover churn-cover ink-cover tide-cover pelican-cover packet-ui',
+  'dns-bytes-1440 blog-cover pel-1 jianyue-cover bridge-cover hdu-cover ink-red',
   'clock-light packet-cover ding-cover vespers sky-cover churn-stir jade-figure-minimal-v1',
   'ink-ui sky-cover zhao-combat-after pelican-orbit-brass pel13 luoshui-battlefield-gpt clock',
   'pel2 bridge-cover blog-cover ink-red churn-menu mono-cover ding-title',

@@ -1091,6 +1091,7 @@ body > #avatar:focus-visible {
     linear-gradient(transparent, black 7%, black 93%, transparent);
   mask-composite: intersect;
 }
+#room.fallback ~ #avatar,
 body:is(.portrait,.detail,.intro,.loading) > #avatar,
 body:not(.portrait) #museStill,
 body:not(.portrait) #exitMuse,
@@ -1135,13 +1136,19 @@ body:not(.portrait) #study,
   gap: 2px;
   padding: 4px;
 }
-#framing button {
+#framing :is(button, a) {
+  display: grid;
+  place-items: center;
+  white-space: nowrap;
   padding: 0 20px;
   font-size: 13px;
   min-height: 36px;
   border-radius: 30px;
   letter-spacing: .06em;
   transition: color .25s, background .25s;
+}
+#framing a:hover {
+  background: #fffcf322;
 }
 #framing button[aria-pressed="true"],
 #orbit[aria-pressed="true"] {
@@ -1161,8 +1168,12 @@ body:not(.portrait) #study,
     gap: 7px;
     bottom: max(3.6svh, env(safe-area-inset-bottom), 18px);
   }
-  #framing button {
+  #framing :is(button, a) {
     padding: 0 13px;
     font-size: 12px;
   }
+}
+@media (max-width: 390px) {
+  #framing :is(button, a) { padding: 0 8px }
+  #study h2 { font-size: 30px }
 }
