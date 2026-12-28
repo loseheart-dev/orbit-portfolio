@@ -406,7 +406,13 @@ nav button {
   display: block;
   background: var(--tiny, none) center/cover no-repeat;
 }
-.has-sheet .thumb {
+#art.preview, #player.preview {
+  background-image: var(--tiny);
+  background-position: center;
+  background-size: cover;
+}
+.has-sheet .thumb,
+.has-sheet :is(#art, #player).preview {
   background-image: var(--sheet);
   background-position: var(--x) var(--y);
   background-size: var(--sheet-size);
@@ -490,8 +496,6 @@ nav button[aria-current='true']:after {
   inset: 0;
   border-radius: inherit;
   overflow: hidden;
-  background-position: center;
-  background-size: cover;
 }
 #art > img,
 #art > video {

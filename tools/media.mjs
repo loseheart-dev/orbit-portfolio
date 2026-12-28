@@ -28,7 +28,8 @@ function variant(input, output, width, fps, crf, kbps, audio) {
     '-g', String(2 * fps), '-keyint_min', String(fps),
     // Reducing interleave entries and frame reordering shrinks the long
     // screen recording's MP4 index, which must arrive before frame one.
-    ...(input === 'films/ding.mp4' ? ['-bf', '0', '-chunk_duration', '500000'] : []),
+    ...(input === 'films/ding.mp4' ? ['-bf', '0', '-chunk_duration', '500000'] :
+      audio ? ['-chunk_duration', '350000', ...(audio <= 64 ? ['-bf', '0'] : [])] : []),
     ...(audio === 48 || (input === 'films/ding.mp4' && audio === 64) ? ['-ar', '32000'] : []),
     ...(audio ? ['-map', '0:a:0?', '-c:a', 'aac', '-b:a', audio + 'k'] : ['-an']),
   ])

@@ -1,4 +1,4 @@
-import { optimized, preview } from './posters.js'
+import { heavy, optimized, preview } from './posters.js'
 import { bandwidth, saveData } from './network.js'
 import { filmPlayer } from './player.js'
 import { works, slidePath, wallPath } from '../gallery.js'
@@ -146,7 +146,7 @@ let pending, previewTimeout
 function stopPreview(keepPoster = false) {
   clearTimeout(previewTimeout)
   if (!keepPoster) {
-    pending?.removeAttribute('src')
+    pending?.()
     pending = null
   }
   const old = art.querySelector('video')
@@ -161,29 +161,43 @@ function unload() {
   player.close()
   stopPreview()
   art.replaceChildren()
-  art.style.background = ''
+  art.classList.remove('preview')
 }
 
-async function picture(key, name, loop) {
-  const img = pending = new Image()
+// The popup is hidden during pointer intent, so use the same viewport
+// bounds as #feature when choosing the first file.
+function sources(key) {
+  const full = slidePath(key)
+  if (!optimized) return [full, wallPath(key)]
+  const compact = import.meta.env.BASE_URL + 'compact/' + key + '.webp'
+  const width = screen.clientWidth || Math.min(innerWidth * .68, innerHeight * .86)
+  const small = saveData() || width * devicePixelRatio <= 800
+  const progressive = bandwidth() < (heavy.has(key) ? 6 : 1.8)
+  if (small || progressive) return [compact, full, wallPath(key)]
+  return [full, compact, wallPath(key)]
+}
+
+let warmImage
+function picture(src, name, timeout) {
+  const img = warmImage?.getAttribute('src') === src ? warmImage : new Image()
+  warmImage = null
   img.alt = name
   img.fetchPriority = 'high'
-  const compact = optimized && (saveData() || screen.clientWidth * devicePixelRatio <= 800)
-  const sources = [slidePath(key), wallPath(key)]
-  if (compact) sources.unshift(import.meta.env.BASE_URL + 'compact/' + key + '.webp')
-  if (loop && bandwidth() < 2.3) sources.unshift(wallPath(key))
-  for (const src of new Set(sources)) {
-    img.src = src
-    try {
-      await img.decode()
-      if (pending !== img) return
+  if (!img.hasAttribute('src')) img.src = src
+  // Some browsers leave decode() pending after src is removed. Settle
+  // cancellation explicitly and ignore any late result from the old slide.
+  return new Promise(resolve => {
+    const finish = result => {
+      if (pending !== cancel) return
       pending = null
-      return img
-    } catch {
-      if (pending !== img) return
+      clearTimeout(timer)
+      if (!result) img.removeAttribute('src')
+      resolve(result)
     }
-  }
-  pending = null
+    const cancel = pending = () => finish(null)
+    const timer = setTimeout(cancel, timeout)
+    img.decode().then(() => finish(img), cancel)
+  })
 }
 
 export function feature(reduced) {
@@ -216,23 +230,42 @@ export function feature(reduced) {
     // large poster. A late poster must never detach an already playing video.
     nextFrame = loop ? performance.now() + 280 : Infinity
     for (const [i, b] of Array.from(pages.children).entries()) b.setAttribute('aria-current', i === slide)
-    if (!art.firstElementChild) preview(art, work.id)
-    const img = await picture(current, work.name, loop)
-    if (token !== revision) return
-    if (!loop) nextFrame = performance.now() + 4300
-    if (!img) return
-    if (loop) {
-      art.prepend(img)
-      return
+    preview(art, work.id, current)
+    const files = sources(current)
+    let displayed = false
+    for (const src of files) {
+      // A successful compact fallback must never be replaced by a wall thumbnail.
+      const full = src === slidePath(current)
+      if (displayed && !full) return
+      const timeout = displayed ? 18000 : src === wallPath(current) ? 8000 : 3800
+      const img = await picture(src, work.name, timeout)
+      if (token !== revision) return
+      if (!img) {
+        if (displayed) break
+        continue
+      }
+      if (loop) {
+        // A preview may already be playing by the time the picture arrives.
+        art.querySelector('img')?.remove()
+        art.prepend(img)
+        return
+      }
+      const animate = full && !reduced && bandwidth() >= 2.3 && current.endsWith('-cover')
+      const frame = animate ? composeCover(img, work.id) : img
+      const previous = art.lastElementChild
+      if (previous && !reduced && !displayed) {
+        art.replaceChildren(previous, frame)
+        frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: 'ease-out' }).onfinish =
+          () => previous.remove()
+      } else art.replaceChildren(frame)
+      displayed = true
+      nextFrame = performance.now() + 4300
+      if (full || saveData() || screen.clientWidth * devicePixelRatio <= 800) return
     }
-    const animate = !reduced && bandwidth() >= 2.3 && current.endsWith('-cover')
-    const frame = animate ? composeCover(img, work.id) : img
-    const previous = art.lastElementChild
-    if (previous && !reduced) {
-      art.replaceChildren(previous, frame)
-      frame.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 440, easing: 'ease-out' }).onfinish =
-        () => previous.remove()
-    } else art.replaceChildren(frame)
+    if (!displayed) {
+      art.replaceChildren()
+      nextFrame = performance.now() + 4300
+    }
   }
   function enlarge() {
     const shot = work?.screenshots?.[work.plates[slide]]
@@ -306,7 +339,39 @@ export function feature(reduced) {
     event.preventDefault()
     showFilm(true)
   }
+  // Only prime the item under a settled pointer. Reuse the same media
+  // element on click so an in-flight response isn't downloaded twice.
+  let intent, intentTimer
+  function warm(item, key = item?.plates[0]) {
+    if (intent === key) return
+    clearTimeout(intentTimer)
+    intent = key
+    if (!item || saveData() || document.hidden) return
+    intentTimer = setTimeout(() => {
+      if (document.hidden || (work && !paused)) return
+      if (item.film) {
+        warmImage?.removeAttribute('src')
+        warmImage = null
+        player.warm(item)
+      } else {
+        player.cancelWarm()
+        const src = sources(key)[0]
+        if (warmImage?.getAttribute('src') === src) return
+        warmImage?.removeAttribute('src')
+        warmImage = new Image()
+        warmImage.fetchPriority = 'low'
+        warmImage.src = src
+      }
+    }, 110)
+  }
+
   function open(item, pointList, key, direction, source) {
+    warm(null)
+    if (!item.film) player.cancelWarm()
+    if (warmImage && (item.film || sources(key || item.plates[0])[0] !== warmImage.getAttribute('src'))) {
+      warmImage.removeAttribute('src')
+      warmImage = null
+    }
     const switching = !!work
     stopFlight()
     const token = version
@@ -415,6 +480,7 @@ export function feature(reduced) {
   })
   return {
     open,
+    warm,
     close,
     enlarge,
     playFilm,

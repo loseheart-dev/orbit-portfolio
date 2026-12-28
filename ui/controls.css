@@ -13,6 +13,30 @@
   object-fit: contain;
   cursor: pointer;
 }
+#player.preview #film {
+  opacity: 0;
+}
+#player[aria-busy="true"]::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  width: 26px;
+  height: 26px;
+  border: 2px solid #ffffff55;
+  border-top-color: white;
+  border-radius: 50%;
+  filter: drop-shadow(0 1px 4px #0008);
+  pointer-events: none;
+  animation: buffer-delay .45s step-end, buffering .8s linear infinite;
+}
+@keyframes buffer-delay {
+  from { opacity: 0 }
+}
+@keyframes buffering {
+  to { rotate: 360deg }
+}
 #filmBar {
   position: absolute;
   inset: auto 0 0;
@@ -29,10 +53,10 @@
 #filmBar > :is(button, input, label) {
   pointer-events: auto;
 }
-#player.idle #filmBar:not(:has(:focus-visible, :active, select:open)) {
+#player.idle:not([aria-busy]) #filmBar:not(:has(:focus-visible, :active, select:open)) {
   opacity: 0;
 }
-#player.idle #filmBar:not(:has(:focus-visible, :active, select:open)) > * {
+#player.idle:not([aria-busy]) #filmBar:not(:has(:focus-visible, :active, select:open)) > * {
   pointer-events: none;
 }
 #qualityControl:hover, #filmBar button:hover {

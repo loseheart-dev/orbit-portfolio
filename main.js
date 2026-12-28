@@ -1,4 +1,4 @@
-import { thumbnail, atlas, loadSheet, poster, opening, entry, portrait } from './ui/posters.js'
+import { thumbnail, atlas, loadSheet, pauseSheet, poster, opening, entry, portrait } from './ui/posters.js'
 import { bandwidth, saveData, modelBytes } from './ui/network.js'
 import { works, wallPath } from './gallery.js'
 import { feature } from './ui/feature.js'
@@ -58,6 +58,7 @@ function resetTourClock() {
 }
 
 function idlePointer() {
+  detail.warm(null)
   over = null
   hint.textContent = ''
   host.style.cursor = ''
@@ -157,6 +158,7 @@ function select(work, tile = null, source = 'click', direction = 1) {
     if (detail.active) history.replaceState(history.state, '', work.hash)
     else history.pushState({ gallery: true }, '', work.hash)
   }
+  pauseSheet()
   detail.open(work, points, tile?.userData.key, direction, source)
   for (const [i, b] of Array.from($('nav').children).entries())
     b.setAttribute('aria-current', work.index === i)
@@ -219,11 +221,16 @@ tour.onclick = () => {
   setTour(!touring)
   if (touring && !detail.active) step(1)
 }
+function primeOnHover(button, work) {
+  button.onpointerenter = e => { if (e.pointerType === 'mouse') detail.warm(work) }
+  button.onpointerleave = () => detail.warm(null)
+}
 for (const work of works) {
   const entry = document.createElement('button')
   const num = document.createElement('span')
   num.textContent = work.number
   entry.append(num, thumbnail(work.id), work.name)
+  primeOnHover(entry, work)
   entry.onclick = () => {
     setTour(false)
     select(work)
@@ -348,6 +355,10 @@ host.onpointermove = (e) => {
   pointY = (y / host.clientHeight) * 2 - 1
   const tile = hit(e)
   if (!tile) return idlePointer()
+  if (tile !== over) {
+    if (tile === room.avatar) detail.warm(null)
+    else detail.warm(tile.userData.work, tile.userData.key)
+  }
   over = tile
   host.style.cursor = 'pointer'
   hint.textContent = tile === room.avatar ? '查看见月' : tile.userData.work.name
@@ -518,6 +529,7 @@ function renderList() {
     const label = document.createElement('strong')
     label.textContent = work.name
     button.append(thumbnail(work.id), label)
+    primeOnHover(button, work)
     button.onclick = () => (detail.active ? leave() : select(work))
     host.append(button)
   }

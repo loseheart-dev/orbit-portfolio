@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
@@ -57,7 +57,10 @@ export function prepareGallery() {
   for (const key of [...keys, 'jianyue-cover']) {
     if (!key.endsWith('-cover')) continue
     const folder = key === 'jianyue-cover' ? 'models' : 'wall'
-    const tiny = webp('public/' + folder + '/' + key + '.webp', 112, 40)
+    // Text and flat logos compress well enough to stay legible even
+    // before the first sheet arrives on a direct visit.
+    const logo = ['ding-cover', 'mono-cover', 'sky-cover', 'packet-cover'].includes(key)
+    const tiny = webp('public/' + folder + '/' + key + '.webp', logo ? 320 : 112, logo ? 57 : 40)
     posters[key.slice(0, -6)] = 'data:image/webp;base64,' + tiny.toString('base64')
   }
 
@@ -91,9 +94,11 @@ export function prepareGallery() {
     const file = 'jianyue-' + angle + '.webp'
     writeFileSync('dist/compact/' + file, webp('public/models/' + file, 608, 83))
   }
+  const heavy = []
   for (const file of readdirSync('public/media').filter(file => file.endsWith('.webp'))) {
     if (file.startsWith('hdu-') && file !== 'hdu-cover.webp') continue
+    if (statSync('public/media/' + file).size > 96000) heavy.push(file.slice(0, -5))
     writeFileSync('dist/compact/' + file, webp('public/media/' + file, 768, 77))
   }
-  return { posters, wall, opening, entry, portrait, mobile }
+  return { posters, wall, heavy, opening, entry, portrait, mobile }
 }
