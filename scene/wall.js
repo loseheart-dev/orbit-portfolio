@@ -100,6 +100,7 @@ export function createWall(scene, reduced, assets) {
 
   // Texture clones share one Source on the GPU. The inset keeps neighbouring
   // tiles out of the filtered edge when the camera views the wall obliquely.
+  const originals = new Set()
   let resolution = 0
   async function applySheet(image) {
     if (!image || image.width <= resolution) return
@@ -111,7 +112,7 @@ export function createWall(scene, reduced, assets) {
     sheet.anisotropy = 4
     for (const [key, mat] of materials) {
       const slot = atlas.keys.indexOf(key)
-      if (slot < 0) continue
+      if (slot < 0 || originals.has(key)) continue
       const map = sheet.clone()
       map.repeat.set(.98 / atlas.cols, .98 / atlas.rows)
       map.offset.set((slot % atlas.cols + .01) / atlas.cols,
@@ -191,15 +192,43 @@ export function createWall(scene, reduced, assets) {
       reel.video = reel.mat = null
     }
   }
-  function pauseReels(value, refine = true) {
+  async function sharpen(signal) {
+    const large = await loadSheet('large', signal)
+    if (large) return applySheet(large)
+    // Even a failed or stale atlas must not leave a wall of tiny placeholders.
+    // Fetch the individual originals in front-row order, without flooding the link.
+    const queue = [...new Set([...front.flat(), ...materials.keys()])]
+    async function restore() {
+      while (queue.length && !signal.aborted) {
+        const key = queue.shift()
+        if (originals.has(key)) continue
+        const texture = await loader.loadAsync(wallPath(key)).catch(() => null)
+        if (!texture) continue
+        if (signal.aborted) {
+          texture.dispose()
+          return
+        }
+        texture.colorSpace = T.SRGBColorSpace
+        texture.anisotropy = 4
+        originals.add(key)
+        const mat = materials.get(key)
+        mat.map?.dispose()
+        mat.map = texture
+        mat.needsUpdate = true
+        redraw()
+      }
+    }
+    await Promise.all([restore(), restore(), restore()])
+  }
+  function pauseReels(value) {
     paused = value
     if (paused) {
       refinement?.abort()
       refinement = null
       for (const reel of reels) stop(reel)
-    } else if (refine && atlas && !refinement && !saveData()) {
+    } else if (atlas && !refinement && originals.size < materials.size && !saveData()) {
       refinement = new AbortController()
-      loadSheet('large', refinement.signal).then(applySheet)
+      sharpen(refinement.signal)
     }
     lastCheck = -1
   }

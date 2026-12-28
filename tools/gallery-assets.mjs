@@ -4,11 +4,20 @@ import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
+// The WebP muxer on some Linux FFmpeg versions leaves the RIFF length
+// at zero on non-seekable stdout. image2pipe emits the encoder's intact file.
+function encodeWebp(args, input) {
+  const data = execFileSync('ffmpeg', [...args, '-f', 'image2pipe', 'pipe:1'], { input, maxBuffer: 8e6 })
+  if (data.toString('ascii', 0, 4) !== 'RIFF' || data.toString('ascii', 8, 12) !== 'WEBP' ||
+      data.readUInt32LE(4) !== data.length - 8) throw Error('Invalid WebP output: ' + args.join(' '))
+  return data
+}
+
 function webp(source, width, quality) {
   const input = Buffer.isBuffer(source) ? source : undefined
-  return execFileSync('ffmpeg', ['-nostdin', '-loglevel', 'error', '-i', input ? 'pipe:0' : source, '-vf',
+  return encodeWebp(['-nostdin', '-loglevel', 'error', '-i', input ? 'pipe:0' : source, '-vf',
     'scale=' + width + ':-2:flags=lanczos', '-frames:v', '1', '-c:v', 'libwebp',
-    '-quality', String(quality), '-f', 'webp', 'pipe:1'], { input, maxBuffer: 4e6 })
+    '-quality', String(quality)], input)
 }
 
 // The three 4K atlases alone occupy 256 MiB with mipmaps. Cap those on
@@ -62,14 +71,13 @@ export function prepareGallery() {
   const paths = [...files.map(file => 'public/wall/' + file), character]
   const input = paths.map(path => "file 'file:" + resolve(path).replaceAll("'", "'\\''") + "'").join('\n')
   function sheet(width, quality) {
-    const buffer = execFileSync('ffmpeg', ['-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
+    const buffer = encodeWebp(['-nostdin', '-v', 'error', '-protocol_whitelist', 'file,pipe',
       '-f', 'concat', '-safe', '0', '-i', 'pipe:0', '-vf', 'scale=' + width + ':-2:flags=lanczos,tile=' + cols + 'x' + rows,
-      '-frames:v', '1', '-c:v', 'libwebp', '-quality', String(quality), '-f', 'webp', 'pipe:1',
-    ], { input, maxBuffer: 8e6 })
-    if (!buffer.length) throw Error('Empty wall sheet')
+      '-frames:v', '1', '-c:v', 'libwebp', '-quality', String(quality),
+    ], input)
     return asset('wall-' + width, 'webp', buffer)
   }
-  const wall = { keys, cols, rows, small: sheet(192, 62), large: sheet(480, 85) }
+  const wall = { keys, cols, rows, small: sheet(192, 73), large: sheet(480, 91) }
 
   // The host doesn't negotiate compression for GLB. Keep regular GLB URLs
   // available to browsers without streaming decompression.

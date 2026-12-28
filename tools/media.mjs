@@ -34,7 +34,15 @@ function variant(input, output, width, fps, crf, kbps, audio) {
   ])
 }
 
+function height(path) {
+  const pixels = Number(execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0',
+    '-show_entries', 'stream=height', '-of', 'default=nw=1:nk=1', 'dist/' + path]))
+  if (!(pixels > 0)) throw Error('Missing video stream: ' + path)
+  return pixels
+}
+
 export function prepareMedia() {
+  const resolutions = {}
   for (const file of readdirSync('public/films').filter(name => name.endsWith('.mp4'))) {
     const film = file.slice(0, -4)
     const src = 'films/' + file
@@ -46,15 +54,20 @@ export function prepareMedia() {
     variant(src, 'films/' + film + '-economy.mp4', 512, film === 'ding' ? 16 : 20, 25, film === 'ding' ? 215 : 164, 48)
     variant(src, 'films/' + film + '-light.mp4', 640, film === 'ding' ? 20 : 24, 24, film === 'ding' ? 330 : 270, 64)
     variant(src, 'films/' + film + '-standard.mp4', 1280, fps, 21, 1550, 112)
+    resolutions[film] = { original: height(src) }
+    for (const key of ['standard', 'light', 'economy']) {
+      resolutions[film][key] = height('films/' + film + '-' + key + '.mp4')
+    }
   }
   for (const file of readdirSync('public/media').filter(name => name.endsWith('.mp4'))) {
     const src = 'media/' + file
     if (file.endsWith('-loop.mp4')) {
-      // Ding is already a low bitrate, full length, silent 15 fps reel.
-      if (file !== 'ding-loop.mp4') variant(src, src, 384, 12, 24, 220)
+      // Only the two higher-bitrate reels need compression at their native width.
+      if (file.startsWith('pelican')) variant(src, src, 'iw', file === 'pelican-loop.mp4' ? 12 : 15, 21, 430)
     } else if (file.endsWith('-preview.mp4')) {
-      variant(src, src, 960, 24, 21, 1250)
+      if (file !== 'churn-preview.mp4') variant(src, src, 'iw', 24, 20, 1900)
       variant(src, src.replace('-preview', '-lite'), 544, 20, 25, 275)
     }
   }
+  return resolutions
 }

@@ -4,11 +4,13 @@ const bundle = JSON.parse(document.getElementById('gallery-assets')?.textContent
 export const optimized = !!bundle.wall
 export const poster = id => bundle.posters?.[id]
 export const atlas = bundle.wall
+export const resolutions = bundle.resolutions
 export const opening = bundle.opening
 export const entry = bundle.entry
 export const portrait = matchMedia('(pointer: coarse), (max-width: 720px)').matches || navigator.deviceMemory <= 4
   ? bundle.mobile : bundle.portrait
 const sheets = new Map()
+let sheetWidth = 0
 
 export function loadSheet(size, signal) {
   if (!atlas) return Promise.resolve(null)
@@ -22,7 +24,8 @@ export function loadSheet(size, signal) {
   signal?.addEventListener('abort', abort, { once: true })
   image.src = import.meta.env.BASE_URL + atlas[size]
   const ready = image.decode().then(() => {
-    if (size === 'small') {
+    if (image.naturalWidth > sheetWidth) {
+      sheetWidth = image.naturalWidth
       const root = document.documentElement
       root.style.setProperty('--sheet', 'url("' + image.src + '")')
       root.style.setProperty('--sheet-size', atlas.cols * 100 + '% ' + atlas.rows * 100 + '%')

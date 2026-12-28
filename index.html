@@ -83,13 +83,17 @@
         <span id="visit"></span>
       </a>
       <video hidden id="film" playsinline controls preload="none"></video>
-      <select hidden id="quality" aria-label="播放清晰度" title="播放清晰度">
-        <option value="auto">自动</option>
-        <option value="economy">省流</option>
-        <option value="light">流畅</option>
-        <option value="standard">高清</option>
-        <option value="original">原画</option>
-      </select>
+      <label id="qualityControl" hidden>
+        清晰度<span aria-hidden="true"></span>
+        <select id="quality" aria-label="播放清晰度">
+          <option value="auto">自动</option>
+          <option value="original">原画</option>
+          <option value="standard">高清</option>
+          <option value="light">流畅</option>
+          <option value="economy">省流</option>
+          <option value="preview" disabled hidden>预览</option>
+        </select>
+      </label>
       <button hidden type="button" id="retryFilm">重新播放</button>
       <a id="repo" hidden target="_blank" rel="noopener noreferrer"
         ><svg width="17" height="17" aria-hidden="true"><use href="#github-mark" /></svg><span>GitHub</span

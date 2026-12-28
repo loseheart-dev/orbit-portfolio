@@ -162,10 +162,10 @@ async function picture(key, name, loop) {
   const img = pending = new Image()
   img.alt = name
   img.fetchPriority = 'high'
-  const compact = optimized && (bandwidth() < 2.3 || screen.clientWidth * devicePixelRatio <= 800)
+  const compact = optimized && (saveData() || screen.clientWidth * devicePixelRatio <= 800)
   const sources = [slidePath(key), wallPath(key)]
   if (compact) sources.unshift(import.meta.env.BASE_URL + 'compact/' + key + '.webp')
-  if (loop) sources.unshift(wallPath(key))
+  if (loop && bandwidth() < 2.3) sources.unshift(wallPath(key))
   for (const src of new Set(sources)) {
     img.src = src
     try {
@@ -315,6 +315,7 @@ export function feature(reduced) {
     panel.dataset.work = work.id
     body.classList.add('detail')
     unload()
+    player.prepare(work, showFilm)
     pages.replaceChildren()
     film.hidden = !work.inlineFilm
     screen.hidden = !!work.inlineFilm

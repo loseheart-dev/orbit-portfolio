@@ -81,7 +81,7 @@ function syncMedia() {
   dirty = true
   homeState()
   const blocked = document.hidden || menu.open
-  room?.pauseReels(blocked || !!detail.active || muse.view.open, !distant)
+  room?.pauseReels(blocked || !!detail.active || muse.view.open)
   if (room && distant) {
     if (blocked || detail.active) refinement?.abort()
     else refineRoom(room)
