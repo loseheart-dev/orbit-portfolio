@@ -1,0 +1,129 @@
+#player {
+  container-type: inline-size;
+  color: #fff;
+}
+#player:fullscreen {
+  border-radius: 0;
+  background: black;
+}
+#film {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  cursor: pointer;
+}
+#filmBar {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 32px 10px 5px;
+  background: linear-gradient(transparent, #0009 54%, #000c);
+  font: 500 12px/1.2 -apple-system, BlinkMacSystemFont, sans-serif;
+  font-variant-numeric: tabular-nums;
+  transition: opacity .2s;
+  pointer-events: none;
+}
+#filmBar > :is(button, input, label) {
+  pointer-events: auto;
+}
+#player.idle #filmBar:not(:has(:focus-visible, :active, select:open)) {
+  opacity: 0;
+}
+#player.idle #filmBar:not(:has(:focus-visible, :active, select:open)) > * {
+  pointer-events: none;
+}
+#qualityControl:hover, #filmBar button:hover {
+  color: #ffe0ac;
+}
+#filmBar button {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 40px;
+}
+#filmBar svg {
+  width: 20px;
+  height: 20px;
+}
+#filmBar button:not(.active) path:last-of-type,
+#filmBar button.active path:first-of-type {
+  display: none;
+}
+#filmBar :focus-visible {
+  outline-offset: 0;
+}
+#filmBar input {
+  appearance: none;
+  margin: 0;
+  min-width: 0;
+  height: 36px;
+  background: linear-gradient(to right, white var(--filled), #ffffff52 var(--filled)) center / 100% 3px no-repeat;
+  cursor: pointer;
+  touch-action: none;
+}
+#filmBar input::-webkit-slider-thumb {
+  appearance: none;
+  width: 10px;
+  height: 10px;
+  background: white;
+  border-radius: 50%;
+}
+#filmBar input::-moz-range-thumb {
+  width: 10px;
+  height: 10px;
+  background: white;
+  border: 0;
+  border-radius: 50%;
+}
+#timeline {
+  flex: 1;
+}
+#filmVolume {
+  width: 60px;
+}
+#qualityControl {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 40px;
+  padding: 0 7px;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+#qualityControl:has(:focus-visible) {
+  outline: 2px solid white;
+}
+#quality {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font-size: 16px;
+  cursor: pointer;
+}
+#retryFilm {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  translate: -50% -50%;
+  background: #0a0909db;
+  border: 1px solid #fff3;
+  border-radius: 20px;
+  padding: 8px 14px;
+}
+@container (max-width: 500px) {
+  #filmVolume { display: none }
+  #filmBar { gap: 4px; padding: 22px 5px 1px }
+  #qualityControl { font-size: 12px; padding: 0 4px }
+}
+@container (max-width: 380px) {
+  #duration { display: none }
+  #filmBar { font-size: 11px }
+}
+@media (prefers-reduced-motion: reduce) {
+  #filmBar { transition: none }
+}

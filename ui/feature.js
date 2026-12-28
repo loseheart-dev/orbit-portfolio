@@ -15,7 +15,8 @@ const title = $('#title'),
   edition = $('#edition'),
   link = $('#destination')
 const body = document.body
-const film = $('#film'),
+const playerBox = $('#player'),
+  film = $('#film'),
   repo = $('#repo'),
   screenshot = $('#screenshot')
 const paths = {
@@ -288,7 +289,7 @@ export function feature(reduced) {
     revision++
     stopPreview()
     screen.hidden = true
-    film.hidden = false
+    playerBox.hidden = false
     pages.replaceChildren()
     player.open(work, paused, requested)
     if (requested) {
@@ -298,7 +299,7 @@ export function feature(reduced) {
   }
   function playFilm(event) {
     // Modified clicks and the original-file link keep native link behaviour.
-    if (!work?.film || !film.hidden || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+    if (!work?.film || !playerBox.hidden || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
     event.preventDefault()
     showFilm(true)
   }
@@ -315,9 +316,8 @@ export function feature(reduced) {
     panel.dataset.work = work.id
     body.classList.add('detail')
     unload()
-    player.prepare(work, showFilm)
     pages.replaceChildren()
-    film.hidden = !work.inlineFilm
+    playerBox.hidden = !work.inlineFilm
     screen.hidden = !!work.inlineFilm
     if (!work.inlineFilm && (!work.film || reduced) && work.plates.length > 1) {
       for (let i = 0; i < work.plates.length; i++) {
@@ -344,7 +344,7 @@ export function feature(reduced) {
           ')'
       body.classList.add('switching')
       const transformOrigin = origin ? '0 0' : 'center'
-      flight = (film.hidden ? screen : film).animate(
+      flight = (playerBox.hidden ? screen : playerBox).animate(
         [
           { transform: from, opacity: origin ? 1 : 0, transformOrigin },
           { transform: 'none', opacity: 1, transformOrigin },
@@ -378,7 +378,7 @@ export function feature(reduced) {
     const to = origin ? projection(origin, panel.getBoundingClientRect()) : 'translate(0,6%) scale(.83)'
     body.classList.add('switching')
     const transformOrigin = origin ? '0 0' : 'center'
-    flight = (film.hidden ? screen : film).animate(
+    flight = (playerBox.hidden ? screen : playerBox).animate(
       [
         { transform: 'none', opacity: 1, transformOrigin },
         { transform: to, opacity: origin ? 0.82 : 0, transformOrigin },
@@ -397,7 +397,7 @@ export function feature(reduced) {
     }
   }
   function tick(now) {
-    if (!work || !film.hidden || !animates() || now < nextFrame) return
+    if (!work || !playerBox.hidden || !animates() || now < nextFrame) return
     if (work.loop) {
       nextFrame = Infinity
       playPreview()
@@ -418,7 +418,7 @@ export function feature(reduced) {
     setPaused(value) {
       if (paused === value) return
       paused = value
-      if (work && !film.hidden) return player.setPaused(paused)
+      if (work && !playerBox.hidden) return player.setPaused(paused)
       const video = art.querySelector('video')
       if (video) paused ? video.pause() : video.play().catch(() => {})
       else if (!paused && work) nextFrame = performance.now() + (work.loop ? 800 : 4300)

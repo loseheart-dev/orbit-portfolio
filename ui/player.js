@@ -1,3 +1,4 @@
+import { bindControls } from './controls.js'
 import { wallPath } from '../gallery.js'
 import { bandwidth, saveData } from './network.js'
 import { optimized, poster, resolutions } from './posters.js'
@@ -19,7 +20,8 @@ export function filmPlayer(video, quality, retry) {
   let work, level, timer, position, cover, resume, playing, lastStall
   const tried = new Set()
   const control = quality.closest('label')
-  let preference = 'auto', startFilm
+  let preference = 'auto'
+  const controls = bindControls(video)
 
   function updateLabel() {
     const height = resolutions?.[work?.film]?.[level]
@@ -27,17 +29,14 @@ export function filmPlayer(video, quality, retry) {
     control.querySelector('span').textContent = quality.selectedOptions[0].textContent
   }
 
-  function prepare(item, start) {
+  function prepare(item) {
     control.hidden = !optimized || !item.film
     if (control.hidden) return
-    startFilm = start
     const heights = resolutions[item.film]
     for (const option of quality.options) {
       const key = option.value
       if (heights[key]) option.textContent = labels[key] + ' ' + heights[key] + 'p'
     }
-    quality.value = 'preview'
-    updateLabel()
   }
 
   function load(next, play) {
@@ -98,7 +97,6 @@ export function filmPlayer(video, quality, retry) {
   }
   quality.onchange = () => {
     preference = quality.value
-    if (!work) return startFilm?.(true)
     tried.clear()
     change(quality.value === 'auto' ? automatic(work) : quality.value)
   }
@@ -106,6 +104,8 @@ export function filmPlayer(video, quality, retry) {
   function open(item, paused, requested) {
     work = item
     position = 0
+    prepare(item)
+    controls.show()
     quality.value = preference
     video.setAttribute('aria-label', item.name + '完整短片')
     video.muted = !requested
@@ -120,8 +120,8 @@ export function filmPlayer(video, quality, retry) {
   }
   function close() {
     control.hidden = true
-    startFilm = null
     if (!work) return
+    controls.close()
     work = null
     clearTimeout(timer)
     tried.clear()
@@ -139,5 +139,5 @@ export function filmPlayer(video, quality, retry) {
       video.pause()
     } else if (resume) video.play().catch(() => {})
   }
-  return { prepare, open, close, setPaused }
+  return { open, close, setPaused }
 }

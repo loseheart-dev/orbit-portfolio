@@ -82,19 +82,45 @@
         <div id="art"></div>
         <span id="visit"></span>
       </a>
-      <video hidden id="film" playsinline controls preload="none"></video>
-      <label id="qualityControl" hidden>
-        清晰度<span aria-hidden="true"></span>
-        <select id="quality" aria-label="播放清晰度">
-          <option value="auto">自动</option>
-          <option value="original">原画</option>
-          <option value="standard">高清</option>
-          <option value="light">流畅</option>
-          <option value="economy">省流</option>
-          <option value="preview" disabled hidden>预览</option>
-        </select>
-      </label>
-      <button hidden type="button" id="retryFilm">重新播放</button>
+      <div id="player" hidden>
+        <video id="film" playsinline preload="none" tabindex="0"></video>
+        <div id="filmBar" role="group" aria-label="播放控制">
+          <button id="playFilm" type="button" aria-label="播放">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M6 4v16l13-8Z" />
+              <path d="M5 4h5v16H5zm9 0h5v16h-5z" />
+            </svg>
+          </button>
+          <span id="elapsed">0:00</span>
+          <input id="timeline" type="range" min="0" max="1" step="0.1" value="0" aria-label="播放进度" />
+          <span id="duration">0:00</span>
+          <label id="qualityControl" hidden title="清晰度">
+            <span aria-hidden="true"></span>
+            <select id="quality" aria-label="播放清晰度">
+              <option value="auto">自动</option>
+              <option value="original">原画</option>
+              <option value="standard">高清</option>
+              <option value="light">流畅</option>
+              <option value="economy">省流</option>
+            </select>
+          </label>
+          <button id="muteFilm" type="button" aria-label="静音">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+              <polygon points="3,9 7,9 12,5 12,19 7,15 3,15" fill="currentColor" stroke-linejoin="round" />
+              <path d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+              <path d="m16 10 5 5m0-5-5 5" />
+            </svg>
+          </button>
+          <input id="filmVolume" type="range" min="0" max="1" step="0.01" value="1" aria-label="音量" />
+          <button id="expandFilm" type="button" aria-label="全屏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path d="M4 10V5h6m4 0h6v5m0 4v5h-6m-4 0H4v-5" />
+              <path d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6" />
+            </svg>
+          </button>
+        </div>
+        <button hidden type="button" id="retryFilm">重新播放</button>
+      </div>
       <a id="repo" hidden target="_blank" rel="noopener noreferrer"
         ><svg width="17" height="17" aria-hidden="true"><use href="#github-mark" /></svg><span>GitHub</span
         ><svg

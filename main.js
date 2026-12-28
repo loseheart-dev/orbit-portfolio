@@ -258,11 +258,12 @@ menu.onclick = (e) => {
 window.addEventListener('keydown', (e) => {
   if (menu.open || screenshot.open || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return
   if (muse.view.open) return muse.key(e)
+  if (document.fullscreenElement || document.webkitFullscreenElement) return
   if (e.key === 'Escape') {
     if (detail.active) leave()
     else arrive()
   }
-  if (e.target === $('#film') || e.target === $('#quality')) return
+  if ($('#player').contains(e.target)) return
   if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') step(e.key === 'ArrowRight' ? 1 : -1)
   if (e.key === 'ArrowDown' && progress < 1) arrive()
 })
@@ -273,6 +274,7 @@ window.addEventListener(
     if (
       menu.open ||
       screenshot.open ||
+      $('#player').contains(e.target) ||
       (!room && !detail.active) ||
       e.ctrlKey ||
       document.body.classList.contains('loading')
@@ -438,8 +440,7 @@ $('#destination').onclick = e => {
   detail.playFilm(e)
 }
 for (const id of ['#repo', '#profile']) $(id).onclick = () => setTour(false)
-$('#film').onpointerdown = () => setTour(false)
-$('#quality').onpointerdown = () => setTour(false)
+$('#player').onpointerdown = $('#player').onkeydown = () => setTour(false)
 $('#pages').addEventListener('click', () => setTour(false))
 
 document.addEventListener('visibilitychange', () => {
